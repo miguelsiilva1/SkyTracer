@@ -1,10 +1,10 @@
 /**
  * Aircraft panel laid out as an ATC flight progress strip (US07): callsign and identification,
- * route (US03), live values in ruled boxes; the photo with its credit (US04) comes first. The values
- * keep updating with every WebSocket message.
+ * route (US03), live values in ruled boxes; the photo with its credit (US04) comes first on wide
+ * screens and after the strip in the bottom sheet. The values keep updating with every WebSocket message.
  */
 import { useMemo } from "react";
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Linking, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { altitudeColor } from "../altitude";
 import { font, type Palette, radius, size, space } from "../theme";
 import { type MessageKey, useT } from "../i18n";
@@ -31,7 +31,15 @@ function WithNetworkLink({ text, linkStyle }: { text: string; linkStyle: object 
 	);
 }
 
-export default function AircraftPanel({ aircraft: a, onClose }: { aircraft: LiveAircraft; onClose: () => void }) {
+interface AircraftPanelProps {
+	aircraft: LiveAircraft;
+	onClose: () => void;
+	/** In the bottom sheet (narrow screens): the strip comes before the photo, so it shows when half open. */
+	sheet?: boolean;
+	onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+}
+
+export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onScroll }: AircraftPanelProps) {
 	const { c } = useTheme();
 	const { t } = useT();
 	const s = useMemo(() => makeStyles(c), [c]);
@@ -66,28 +74,30 @@ export default function AircraftPanel({ aircraft: a, onClose }: { aircraft: Live
 		</View>
 	);
 
+	const photo = a.photo_url ? (
+		<View>
+			<Image
+				source={{ uri: a.photo_url }}
+				style={s.photo}
+				resizeMode="cover"
+				accessibilityLabel={t("panel.photoOf", { aircraft: a.registration ?? a.hex.toUpperCase() })}
+			/>
+			{a.photo_credit ? (
+				<Text
+					style={s.credit}
+					accessibilityRole={a.photo_link ? "link" : undefined}
+					onPress={a.photo_link ? () => Linking.openURL(a.photo_link as string) : undefined}
+				>
+					{t("panel.photoBy", { name: a.photo_credit })}
+				</Text>
+			) : null}
+		</View>
+	) : null;
+
 	return (
-		<View style={s.panel}>
-			<ScrollView contentContainerStyle={s.scroll}>
-				{a.photo_url ? (
-					<View>
-						<Image
-							source={{ uri: a.photo_url }}
-							style={s.photo}
-							resizeMode="cover"
-							accessibilityLabel={t("panel.photoOf", { aircraft: a.registration ?? a.hex.toUpperCase() })}
-						/>
-						{a.photo_credit ? (
-							<Text
-								style={s.credit}
-								accessibilityRole={a.photo_link ? "link" : undefined}
-								onPress={a.photo_link ? () => Linking.openURL(a.photo_link as string) : undefined}
-							>
-								{t("panel.photoBy", { name: a.photo_credit })}
-							</Text>
-						) : null}
-					</View>
-				) : null}
+		<View style={[s.panel, sheet && s.panelSheet]}>
+			<ScrollView contentContainerStyle={s.scroll} onScroll={onScroll} scrollEventThrottle={16}>
+				{sheet ? null : photo}
 				<View style={s.strip}>
 					<View style={[s.edge, { backgroundColor: edge }]} />
 					<View style={{ flex: 1 }}>
@@ -175,7 +185,7 @@ export default function AircraftPanel({ aircraft: a, onClose }: { aircraft: Live
 						{!fromReceiver ? <Text style={s.note}>{t("source.noTrack")}</Text> : null}
 					</View>
 				</View>
-
+				{sheet ? photo : null}
 			</ScrollView>
 		</View>
 	);
@@ -184,6 +194,7 @@ export default function AircraftPanel({ aircraft: a, onClose }: { aircraft: Live
 const makeStyles = (c: Palette) =>
 	StyleSheet.create({
 		panel: { flex: 1, backgroundColor: c.bg, borderLeftWidth: 1, borderColor: c.rule },
+		panelSheet: { borderLeftWidth: 0 },
 		scroll: { padding: space[4], gap: space[4] },
 		strip: {
 			flexDirection: "row",
@@ -198,7 +209,7 @@ const makeStyles = (c: Palette) =>
 		callsign: { fontFamily: font.code, fontSize: size.xl, fontWeight: "700", color: c.text, letterSpacing: 1 },
 		identity: { fontFamily: font.text, fontSize: size.sm, color: c.text, marginTop: space[1] },
 		operator: { fontFamily: font.text, fontSize: size.sm, color: c.textMuted, marginTop: 2 },
-		close: { width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: radius.sm },
+		close: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: radius.sm },
 		closeText: { fontSize: size.md, color: c.textMuted },
 		alert: { backgroundColor: c.danger, paddingVertical: space[2], paddingHorizontal: space[3] },
 		alertText: { fontFamily: font.text, fontSize: size.sm, fontWeight: "700", color: c.surface },

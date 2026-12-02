@@ -31,8 +31,10 @@ src/
     LiveMap.web.tsx           maplibre-gl map (browser)
     LiveMap.tsx               native placeholder until the native map (Sprint 3, US18)
     AircraftPanel.tsx         aircraft details as a flight progress strip: route, live values, photo (US03, US04, US07)
-    TopBar.tsx                title block in ruled sections: status, search, filters, legend, theme and language;
-                              on narrow screens a compact bar whose filters open on demand
+    AircraftSheet.tsx         bottom sheet holding the aircraft panel on narrow screens: half or fully open, drag to close
+    TopBar.tsx                application bar: status, search, and the filters, alerts and settings menus;
+                              on narrow screens the search goes to a second row and the menus are grouped in one
+    Legend.tsx                altitude scale and sources, over the map corner (in the menu on narrow screens)
     ReplayBar.tsx             replay controls: time, play and pause, speed, jumps, back to live (US12)
     Alerts.tsx                alert settings section and the alerts shown over the map (US13)
     SearchFilters.tsx         search field and results (US09), quick filters (US08)

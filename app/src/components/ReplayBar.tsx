@@ -9,6 +9,7 @@ import { useT } from "../i18n";
 import { font, type Palette, radius, size, space } from "../theme";
 import { useTheme } from "../ThemeContext";
 import { RETENTION_MS, type Speed, SPEEDS } from "../useReplay";
+import { LEGEND_WIDTH } from "./Legend";
 import Segmented from "./Segmented";
 
 const MINUTE = 60_000;
@@ -114,7 +115,7 @@ const makeStyles = (c: Palette) =>
 			padding: space[3],
 			gap: space[2],
 		},
-		barWide: { left: 340 + space[4] * 2, right: space[6] * 2 },
+		barWide: { left: LEGEND_WIDTH + space[4] * 2, right: space[6] * 2 }, // after the legend, before the zoom buttons
 		barCompact: { left: space[2], right: space[2] },
 		head: { flexDirection: "row", alignItems: "center", gap: space[3] },
 		tag: { fontFamily: font.text, fontSize: size.xs, fontWeight: "700", color: c.warning, letterSpacing: 0.6, textTransform: "uppercase" },

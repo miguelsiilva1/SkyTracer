@@ -1,17 +1,18 @@
 /**
- * Chart title block over the map, in ruled sections: title and connection state, search,
- * filters, legend, and the theme and language settings. On narrow screens it collapses to a
- * bar with the title, the state and the search; the other sections open under a filters button.
+ * Application bar across the top of the screen: title and connection state, search, and menus
+ * (filters, alerts, settings) that open under it; replay starts from the bar. On narrow screens
+ * the search goes to a second row and the menus are grouped in a single one.
  */
-import { type ReactNode, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Filters } from "../filters";
 import { type Language, type MessageKey, useT } from "../i18n";
-import { altitudeStops, font, type Palette, radius, size, space, type ThemeName } from "../theme";
+import { font, type Palette, radius, size, space, type ThemeName } from "../theme";
 import { useTheme } from "../ThemeContext";
 import type { ConnectionStatus, LiveAircraft } from "../types";
 import type { AlertSettings } from "../alerts";
 import { AlertControls } from "./Alerts";
+import Legend from "./Legend";
 import { activeFilters, FilterControls, Row, SearchBox } from "./SearchFilters";
 import Segmented from "./Segmented";
 
@@ -22,7 +23,11 @@ const LANGUAGES: { value: Language; label: string }[] = [
 	{ value: "pt", label: "PT" },
 ];
 
+/** Pointer over a button: React Native Web adds `hovered` to the Pressable state. */
+const hovered = (state: object) => (state as { hovered?: boolean }).hovered === true;
+
 export type SourceFilter = "all" | "receiver";
+type Menu = "filters" | "alerts" | "settings" | "all";
 
 interface TopBarProps {
 	receiverCount: number;
@@ -48,13 +53,29 @@ export default function TopBar(p: TopBarProps) {
 	const { name, c, setTheme } = useTheme();
 	const { language, setLanguage, t } = useT();
 	const s = useMemo(() => makeStyles(c), [c]);
-	const [open, setOpen] = useState(false);
+	const [menu, setMenu] = useState<Menu | null>(null);
+	const bar = useRef<ComponentRef<typeof View>>(null);
 	// the notice only applies to the live airspace: a replay shows stored receiver data
 	const receiverDown = p.receiverDown && p.status === "live" && p.replayAt === null;
 	const dot = p.status === "live" && p.replayAt === null && !receiverDown ? c.blue : c.warning;
-	const gradient = `linear-gradient(90deg, ${altitudeStops.map(([, col], i) => `${col} ${(i / (altitudeStops.length - 1)) * 100}%`).join(", ")})`;
 	const hasNetwork = p.networkCount > 0;
-	const nActive = activeFilters(p.filters, p.sources);
+	const nFilters = activeFilters(p.filters, p.sources);
+	const a = p.alertSettings;
+	const nAlerts = (a.emergency ? 1 : 0) + (a.military ? 1 : 0) + a.watch.length;
+
+	// on the web a menu closes with a click outside the bar or the Escape key
+	useEffect(() => {
+		if (!menu || Platform.OS !== "web") return;
+		const node = bar.current as unknown as HTMLElement | null; // a DOM element on the web
+		const down = (e: PointerEvent) => node && !node.contains(e.target as Node) && setMenu(null);
+		const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+		document.addEventListener("pointerdown", down);
+		document.addEventListener("keydown", key);
+		return () => {
+			document.removeEventListener("pointerdown", down);
+			document.removeEventListener("keydown", key);
+		};
+	}, [menu]);
 
 	let text: string;
 	if (p.replayAt !== null) {
@@ -72,165 +93,183 @@ export default function TopBar(p: TopBarProps) {
 		text = p.updatedAt ? t("status.updated", { count: n, time: utc(p.updatedAt) }) : n;
 	}
 
-	const section = (key: string, title: string | null, children: ReactNode) => (
-		<View key={key} style={s.section}>
-			{title ? <Text style={s.sectionTitle}>{title}</Text> : null}
+	const filters = (
+		<FilterControls
+			filters={p.filters}
+			onChange={p.onFilters}
+			sources={p.sources}
+			onSources={p.onSources}
+			showSources={hasNetwork}
+			shown={p.matches.length}
+			total={p.total}
+		/>
+	);
+	const alerts = <AlertControls settings={p.alertSettings} onChange={p.onAlertSettings} />;
+	const settings = (
+		<View style={s.settings}>
+			<Row label={t("theme.label")}>
+				<Segmented
+					label={t("theme.group")}
+					options={THEMES.map((th) => ({ value: th, label: t(`theme.${th}` as MessageKey) }))}
+					value={name}
+					onChange={setTheme}
+				/>
+			</Row>
+			<Row label={t("language.group")}>
+				<Segmented label={t("language.group")} options={LANGUAGES} value={language} onChange={setLanguage} />
+			</Row>
+		</View>
+	);
+
+	const section = (key: string, title: string, children: ReactNode, first = false) => (
+		<View key={key} style={[s.section, first && s.sectionFirst]}>
+			<Text style={s.sectionTitle}>{title}</Text>
 			{children}
 		</View>
 	);
 
-	const details = (
-		<>
-			{section(
-				"filters",
-				t("section.filters"),
-				<FilterControls
-					filters={p.filters}
-					onChange={p.onFilters}
-					sources={p.sources}
-					onSources={p.onSources}
-					showSources={hasNetwork}
-					shown={p.matches.length}
-					total={p.total}
-				/>,
-			)}
+	// a render function, not a component: elements keep their identity across updates
+	const menuButton = (id: Menu, label: string, count = 0) => {
+		const on = menu === id;
+		return (
+			<Pressable
+				key={id}
+				onPress={() => setMenu(on ? null : id)}
+				accessibilityRole="button"
+				accessibilityState={{ expanded: on }}
+				style={(state) => [s.button, hovered(state) && !on && s.buttonHover, on && s.buttonOn]}
+			>
+				<Text style={[s.buttonText, on && s.buttonTextOn]}>
+					{label}
+					{count ? <Text style={[s.count, on && s.buttonTextOn]}> {count}</Text> : null}
+				</Text>
+			</Pressable>
+		);
+	};
 
-			{section("alerts", t("section.alerts"), <AlertControls settings={p.alertSettings} onChange={p.onAlertSettings} />)}
+	const replayButton =
+		p.replayAt === null ? (
+			<Pressable
+				onPress={() => {
+					setMenu(null);
+					p.onReplay();
+				}}
+				accessibilityRole="button"
+				accessibilityLabel={t("replay.open")}
+				style={(state) => [s.button, hovered(state) && s.buttonHover]}
+			>
+				<Text style={s.buttonText}>{t("replay.tag")}</Text>
+			</Pressable>
+		) : null;
 
-			{section(
-				"legend",
-				t("section.legend"),
-				<>
-				<View>
-					<View style={[s.scale, { backgroundImage: gradient } as object]} />
-					<View style={s.ticks}>
-						{altitudeStops.map(([ft]) => (
-							<Text key={ft} style={s.tick}>
-								{ft / 1000}
-							</Text>
-						))}
-					</View>
-					<Text style={s.caption}>{t("scale.caption")}</Text>
-				</View>
-				{hasNetwork ? (
-					<View style={s.legend}>
-						<View style={s.legendItem}>
-							<View style={[s.mark, { backgroundColor: c.text }]} />
-							<Text style={s.legendText}>{t("legend.receiver")}</Text>
-						</View>
-						<View style={s.legendItem}>
-							<View style={[s.mark, s.markOutline]} />
-							<Text style={s.legendText}>{t("legend.network")}</Text>
-						</View>
-					</View>
-				) : null}
-				</>,
-			)}
-
-			{section(
-				"settings",
-				null,
-				<View style={s.settings}>
-				<Row label={t("theme.label")}>
-					<Segmented
-						label={t("theme.group")}
-						options={THEMES.map((th) => ({ value: th, label: t(`theme.${th}` as MessageKey) }))}
-						value={name}
-						onChange={setTheme}
-					/>
-				</Row>
-				<Row label={t("language.group")}>
-					<Segmented label={t("language.group")} options={LANGUAGES} value={language} onChange={setLanguage} />
-				</Row>
-				</View>,
-			)}
-		</>
+	const brand = (
+		<View style={s.brand}>
+			<Text style={s.title}>SkyTracer</Text>
+			<View style={s.status}>
+				<View style={[s.dot, { backgroundColor: dot }]} />
+				<Text style={s.statusText} numberOfLines={1}>
+					{text}
+				</Text>
+			</View>
+		</View>
 	);
 
+	const search = <SearchBox filters={p.filters} onChange={p.onFilters} matches={p.matches} onPick={p.onPick} floating />;
+
+	let dropdown: ReactNode = null;
+	if (menu === "all")
+		dropdown = (
+			<>
+				{section("filters", t("section.filters"), filters, true)}
+				{section("alerts", t("section.alerts"), alerts)}
+				{section("legend", t("section.legend"), <Legend showSources={hasNetwork} />)}
+				{section("settings", t("section.settings"), settings)}
+			</>
+		);
+	else if (menu === "filters") dropdown = filters;
+	else if (menu === "alerts") dropdown = alerts;
+	else if (menu === "settings") dropdown = settings;
+
 	return (
-		<View style={[s.block, p.compact ? s.blockCompact : s.blockWide]}>
-			<ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-				<View style={p.compact ? s.headCompact : s.head}>
-					<Text style={p.compact ? s.titleCompact : s.title}>SkyTracer</Text>
-					{p.compact ? null : <Text style={s.subtitle}>{t("receiver")}</Text>}
-					<View style={s.status}>
-						<View style={[s.dot, { backgroundColor: dot }]} />
-						<Text style={s.statusText}>{text}</Text>
-						{p.replayAt === null ? (
-							<Pressable onPress={p.onReplay} accessibilityRole="button" accessibilityLabel={t("replay.open")} style={s.replay}>
-								<Text style={s.replayText}>{t("replay.tag")}</Text>
-							</Pressable>
-						) : null}
+		<View ref={bar} style={s.wrap}>
+			{p.compact ? (
+				<View style={s.barCompact}>
+					<View style={s.rowCompact}>
+						{brand}
+						{replayButton}
+						{menuButton("all", t("menu.open"), nFilters)}
+					</View>
+					{search}
+				</View>
+			) : (
+				<View style={s.bar}>
+					{brand}
+					<View style={s.search}>{search}</View>
+					<View style={s.menus}>
+						{menuButton("filters", t("section.filters"), nFilters)}
+						{menuButton("alerts", t("section.alerts"), nAlerts)}
+						{replayButton}
+						<View style={s.divider} />
+						{menuButton("settings", t("section.settings"))}
 					</View>
 				</View>
-				{receiverDown ? <Text style={[s.statusText, s.notice]}>{t("status.receiverDown")}</Text> : null}
-
-				<View style={p.compact ? s.searchCompact : s.section}>
-					<View style={p.compact ? s.grow : undefined}>
-						<SearchBox filters={p.filters} onChange={p.onFilters} matches={p.matches} onPick={p.onPick} />
-					</View>
-					{p.compact ? (
-						<Pressable
-							onPress={() => setOpen(!open)}
-							accessibilityRole="button"
-							accessibilityState={{ expanded: open }}
-							accessibilityLabel={open ? t("filters.close") : t("filters.open")}
-							style={[s.filtersButton, open && s.filtersButtonOn]}
-						>
-							<Text style={[s.filtersText, open && s.filtersTextOn]}>
-								{open ? "✕" : nActive ? `${t("filters.open")} · ${nActive}` : t("filters.open")}
-							</Text>
-						</Pressable>
-					) : null}
+			)}
+			{receiverDown ? (
+				<View style={s.notice}>
+					<Text style={s.noticeText}>{t("status.receiverDown")}</Text>
 				</View>
-
-				{!p.compact || open ? details : null}
-			</ScrollView>
+			) : null}
+			{dropdown && p.compact ? (
+				<View style={[s.dropdown, s.dropdownCompact]}>
+					<ScrollView contentContainerStyle={s.dropdownScroll} keyboardShouldPersistTaps="handled">
+						{dropdown}
+					</ScrollView>
+				</View>
+			) : dropdown ? (
+				<View style={[s.dropdown, s.dropdownWide]}>{dropdown}</View>
+			) : null}
 		</View>
 	);
 }
 
 const makeStyles = (c: Palette) =>
 	StyleSheet.create({
-		block: {
+		wrap: { zIndex: 10, backgroundColor: c.surface, borderBottomWidth: 1, borderColor: c.rule },
+		bar: { flexDirection: "row", alignItems: "center", gap: space[5], paddingVertical: space[2], paddingHorizontal: space[4] },
+		barCompact: { gap: space[2], paddingVertical: space[2], paddingHorizontal: space[3] },
+		rowCompact: { flexDirection: "row", alignItems: "center", gap: space[2] },
+		brand: { flexShrink: 1, minWidth: 0 },
+		title: { fontFamily: font.text, fontSize: size.md, fontWeight: "700", color: c.text },
+		status: { flexDirection: "row", alignItems: "center", gap: space[2] },
+		dot: { width: 8, height: 8, borderRadius: 4 },
+		statusText: { flexShrink: 1, fontFamily: font.text, fontSize: size.xs, color: c.textMuted },
+		search: { flexGrow: 1, flexShrink: 1, minWidth: 200, maxWidth: 420 },
+		menus: { flexDirection: "row", alignItems: "center", gap: space[1], marginLeft: "auto" },
+		divider: { width: 1, height: 20, backgroundColor: c.rule, marginHorizontal: space[1] },
+		button: { borderRadius: radius.md, paddingVertical: space[2], paddingHorizontal: space[3] },
+		buttonHover: { backgroundColor: c.surfaceSunk },
+		buttonOn: { backgroundColor: c.text },
+		buttonText: { fontFamily: font.text, fontSize: size.sm, color: c.text },
+		buttonTextOn: { color: c.surface, fontWeight: "700" },
+		count: { fontFamily: font.code, fontSize: size.xs, color: c.blue, fontWeight: "700" },
+		notice: { borderTopWidth: 1, borderColor: c.rule, paddingVertical: space[1], paddingHorizontal: space[4] },
+		noticeText: { fontFamily: font.text, fontSize: size.xs, fontWeight: "700", color: c.warning },
+		dropdown: {
 			position: "absolute",
-			top: space[4],
-			left: space[4],
+			top: "100%",
+			marginTop: space[1],
 			backgroundColor: c.surface,
 			borderWidth: 1,
 			borderColor: c.rule,
 			borderRadius: radius.md,
+			padding: space[4],
+			gap: space[3],
 		},
-		blockWide: { width: 340, maxHeight: "94%" },
-		blockCompact: { top: space[2], left: space[2], right: space[2], maxHeight: "80%" },
-		content: { paddingHorizontal: space[4] },
-		head: { paddingVertical: space[4], gap: space[1] },
-		headCompact: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[3], paddingTop: space[3], paddingBottom: space[2] },
-		title: { fontFamily: font.text, fontSize: size.lg, fontWeight: "700", color: c.text },
-		titleCompact: { fontFamily: font.text, fontSize: size.md, fontWeight: "700", color: c.text },
-		subtitle: { fontFamily: font.text, fontSize: size.sm, color: c.textMuted },
-		status: { flexDirection: "row", alignItems: "center", gap: space[2], marginTop: space[1], flexShrink: 1 },
-		dot: { width: 8, height: 8, borderRadius: 4 },
-		statusText: { flexShrink: 1, fontFamily: font.text, fontSize: size.xs, color: c.text },
-		notice: { color: c.warning, fontWeight: "700", marginTop: -space[2], paddingBottom: space[3] },
-		replay: { marginLeft: "auto", borderWidth: 1, borderColor: c.rule, borderRadius: radius.md, paddingVertical: 2, paddingHorizontal: space[2] },
-		replayText: { fontFamily: font.text, fontSize: size.xs, color: c.text },
+		dropdownWide: { right: space[4], width: 340 },
+		dropdownCompact: { left: space[2], right: space[2], maxHeight: 520, padding: 0 },
+		dropdownScroll: { paddingHorizontal: space[4] },
 		section: { gap: space[3], paddingVertical: space[4], borderTopWidth: 1, borderColor: c.rule },
-		grow: { flex: 1 },
-		settings: { flexDirection: "row", flexWrap: "wrap", columnGap: space[5], rowGap: space[3] },
-		searchCompact: { flexDirection: "row", alignItems: "flex-start", gap: space[2], paddingBottom: space[3] },
+		sectionFirst: { borderTopWidth: 0 },
 		sectionTitle: { fontFamily: font.text, fontSize: size.xs, fontWeight: "700", color: c.textMuted, letterSpacing: 0.6, textTransform: "uppercase" },
-		filtersButton: { borderWidth: 1, borderColor: c.rule, borderRadius: radius.md, paddingVertical: space[2], paddingHorizontal: space[3] },
-		filtersButtonOn: { backgroundColor: c.text, borderColor: c.text },
-		filtersText: { fontFamily: font.text, fontSize: size.sm, color: c.text },
-		filtersTextOn: { color: c.surface, fontWeight: "700" },
-		scale: { height: 6, borderRadius: radius.sm },
-		ticks: { flexDirection: "row", justifyContent: "space-between", marginTop: space[1] },
-		tick: { fontFamily: font.text, fontSize: size.xs, color: c.textMuted },
-		caption: { fontFamily: font.text, fontSize: size.xs, color: c.textMuted, marginTop: space[1] },
-		legend: { flexDirection: "row", flexWrap: "wrap", columnGap: space[4], rowGap: space[1] },
-		legendItem: { flexDirection: "row", alignItems: "center", gap: space[2] },
-		mark: { width: 10, height: 10, borderRadius: 5 },
-		markOutline: { borderWidth: 1.5, borderColor: c.text },
-		legendText: { fontFamily: font.text, fontSize: size.xs, color: c.text },
+		settings: { flexDirection: "row", flexWrap: "wrap", columnGap: space[5], rowGap: space[3] },
 	});

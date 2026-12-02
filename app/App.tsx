@@ -5,6 +5,8 @@ import { fetchTrack } from "./src/api";
 import { useAlerts } from "./src/alerts";
 import { applyFilters, type Filters, NO_FILTERS } from "./src/filters";
 import AircraftPanel from "./src/components/AircraftPanel";
+import AircraftSheet from "./src/components/AircraftSheet";
+import Legend from "./src/components/Legend";
 import LiveMap, { type MapFocus } from "./src/components/LiveMap";
 import { AlertToasts, useDescribeAlert } from "./src/components/Alerts";
 import ReplayBar from "./src/components/ReplayBar";
@@ -76,59 +78,67 @@ function Screen() {
 	return (
 		<View style={[styles.root, { backgroundColor: c.bg }]}>
 			<StatusBar style={name === "dark" ? "light" : "dark"} />
-			<View style={styles.map}>
-				<LiveMap aircraft={shown} selectedHex={selected} track={shownTrack} focus={focus} onViewport={setBbox} onSelect={setSelected} />
-				<TopBar
-					receiverCount={receiverCount}
-					networkCount={base.length - receiverCount}
-					updatedAt={updatedAt}
-					status={status}
-					receiverDown={receiverDown}
-					sources={sources}
-					onSources={setSources}
-					filters={filters}
-					onFilters={setFilters}
-					matches={shown}
-					total={base.length}
-					onPick={pick}
-					compact={!wide}
-					replayAt={replay.at}
-					onReplay={() => replay.start(Date.now() - 60 * 60_000)}
-					alertSettings={alerts.settings}
-					onAlertSettings={alerts.setSettings}
-				/>
-				{!replay.active ? (
-					<AlertToasts
-						alerts={alerts.alerts}
-						compact={!wide}
-						onDismiss={alerts.dismiss}
-						onPick={(hex) => {
-							const a = aircraft.find((x) => x.hex === hex);
-							if (a) pick(a);
-						}}
-					/>
+			<TopBar
+				receiverCount={receiverCount}
+				networkCount={base.length - receiverCount}
+				updatedAt={updatedAt}
+				status={status}
+				receiverDown={receiverDown}
+				sources={sources}
+				onSources={setSources}
+				filters={filters}
+				onFilters={setFilters}
+				matches={shown}
+				total={base.length}
+				onPick={pick}
+				compact={!wide}
+				replayAt={replay.at}
+				onReplay={() => replay.start(Date.now() - 60 * 60_000)}
+				alertSettings={alerts.settings}
+				onAlertSettings={alerts.setSettings}
+			/>
+			<View style={styles.body}>
+				<View style={styles.map}>
+					<LiveMap aircraft={shown} selectedHex={selected} track={shownTrack} focus={focus} onViewport={setBbox} onSelect={setSelected} />
+					{wide ? <Legend showSources={base.length > receiverCount} floating /> : null}
+					{!replay.active ? (
+						<AlertToasts
+							alerts={alerts.alerts}
+							compact={!wide}
+							onDismiss={alerts.dismiss}
+							onPick={(hex) => {
+								const a = aircraft.find((x) => x.hex === hex);
+								if (a) pick(a);
+							}}
+						/>
+					) : null}
+					{replay.active && replay.at !== null ? (
+						<ReplayBar
+							at={replay.at}
+							playing={replay.playing}
+							speed={replay.speed}
+							loading={replay.loading}
+							error={replay.error}
+							empty={!replay.loading && !replay.error && replay.aircraft.length === 0}
+							onSeek={replay.start}
+							onPlay={replay.setPlaying}
+							onSpeed={replay.setSpeed}
+							onLive={replay.stop}
+							wide={wide}
+						/>
+					) : null}
+				</View>
+				{current && wide ? (
+					<View style={styles.side}>
+						<AircraftPanel aircraft={current} onClose={() => setSelected(null)} />
+					</View>
 				) : null}
-				{replay.active && replay.at !== null ? (
-					<ReplayBar
-						at={replay.at}
-						playing={replay.playing}
-						speed={replay.speed}
-						loading={replay.loading}
-						error={replay.error}
-						empty={!replay.loading && !replay.error && replay.aircraft.length === 0}
-						onSeek={replay.start}
-						onPlay={replay.setPlaying}
-						onSpeed={replay.setSpeed}
-						onLive={replay.stop}
-						wide={wide}
-					/>
+				{current && !wide ? (
+					<AircraftSheet onClose={() => setSelected(null)}>
+						{(close, onScroll) => <AircraftPanel aircraft={current} onClose={close} sheet onScroll={onScroll} />}
+					</AircraftSheet>
 				) : null}
 			</View>
-			{current ? (
-				<View style={wide ? styles.side : styles.sheet}>
-					<AircraftPanel aircraft={current} onClose={() => setSelected(null)} />
-				</View>
-			) : null}
 		</View>
 	);
 }
@@ -150,8 +160,8 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-	root: { flex: 1, flexDirection: "row" },
+	root: { flex: 1 },
+	body: { flex: 1, flexDirection: "row" },
 	map: { flex: 1 },
 	side: { width: 380 },
-	sheet: { position: "absolute", left: 0, right: 0, bottom: 0, height: "60%" },
 });

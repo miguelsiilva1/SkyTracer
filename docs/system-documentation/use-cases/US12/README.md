@@ -11,7 +11,7 @@
 - A replay can start at any moment of the retention period (7 days), chosen with a date and time field (UTC) or with jumps of ±10 min and ±1 h; it opens one hour in the past.
 - For the replay time, the map shows the last stored position of each aircraft in the preceding 60 s, as the live map does, with its identification and route.
 - The replay can play from that moment at 1×, 10× and 60×, and pause; playback stops when it reaches the present.
-- During a replay the title block and a bar at the bottom of the map show "Replay" and the replay time in the warning colour; "Back to live" returns to the live map.
+- During a replay the application bar and a bar at the bottom of the map show "Replay" and the replay time in the warning colour; "Back to live" returns to the live map.
 - Search, filters and the aircraft panel work on the replayed airspace; the selected aircraft shows its track up to the replay time.
 - Only the course receiver is replayed, since adsb.fi aircraft are never stored.
 
