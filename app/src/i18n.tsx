@@ -7,7 +7,6 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useState
 import { Platform } from "react-native";
 
 const en = {
-	"receiver": "Porto receiver",
 	"theme.group": "Map theme",
 	"theme.label": "Theme",
 	"theme.light": "Light",
@@ -20,6 +19,7 @@ const en = {
 	"status.countReceiver": "{receiver} aircraft from the Porto receiver",
 	"status.updated": "{count}. Updated {time} UTC",
 	"status.short": "{total} aircraft · {time} UTC",
+	"status.receiverDown": "Porto receiver unavailable. Showing the adsb.fi network only",
 	"sources.group": "Aircraft shown",
 	"sources.all": "All sources",
 	"sources.receiver": "Porto receiver only",
@@ -66,8 +66,6 @@ const en = {
 	"search.notNow": "{name} is not being received",
 	"section.filters": "Filters",
 	"section.legend": "Legend",
-	"filters.open": "Filters",
-	"filters.close": "Close filters",
 	"filter.source": "Source",
 	"filter.only": "Only",
 	"filter.altitude": "Altitude",
@@ -92,6 +90,10 @@ const en = {
 	"replay.error": "Could not load the history. Retrying when the time changes.",
 	"replay.empty": "No aircraft stored at this moment",
 	"section.alerts": "Alerts",
+	"section.settings": "Settings",
+	"menu.open": "Menu",
+	"sheet.expand": "Show all aircraft details",
+	"sheet.collapse": "Show fewer details",
 	"alert.setting.emergency": "Emergencies",
 	"alert.setting.military": "Military",
 	"alert.setting.notify": "Browser notifications",
@@ -112,7 +114,6 @@ export type Language = "en" | "pt";
 
 /** Portuguese (Portugal). Aviation terms commonly used in English (callsign, squawk, Mach) are kept. */
 const pt: Record<MessageKey, string> = {
-	"receiver": "Recetor do Porto",
 	"theme.group": "Tema do mapa",
 	"theme.label": "Tema",
 	"theme.light": "Claro",
@@ -125,6 +126,7 @@ const pt: Record<MessageKey, string> = {
 	"status.countReceiver": "{receiver} aeronaves do recetor do Porto",
 	"status.updated": "{count}. Atualizado às {time} UTC",
 	"status.short": "{total} aeronaves · {time} UTC",
+	"status.receiverDown": "Recetor do Porto indisponível. A mostrar só a rede adsb.fi",
 	"sources.group": "Aeronaves mostradas",
 	"sources.all": "Todas as fontes",
 	"sources.receiver": "Só o recetor do Porto",
@@ -171,8 +173,6 @@ const pt: Record<MessageKey, string> = {
 	"search.notNow": "{name} não está a ser recebida",
 	"section.filters": "Filtros",
 	"section.legend": "Legenda",
-	"filters.open": "Filtros",
-	"filters.close": "Fechar filtros",
 	"filter.source": "Fonte",
 	"filter.only": "Só",
 	"filter.altitude": "Altitude",
@@ -197,6 +197,10 @@ const pt: Record<MessageKey, string> = {
 	"replay.error": "Não foi possível carregar o histórico. Tenta de novo ao mudar a hora.",
 	"replay.empty": "Sem aeronaves guardadas neste momento",
 	"section.alerts": "Alertas",
+	"section.settings": "Definições",
+	"menu.open": "Menu",
+	"sheet.expand": "Mostrar todos os detalhes da aeronave",
+	"sheet.collapse": "Mostrar menos detalhes",
 	"alert.setting.emergency": "Emergências",
 	"alert.setting.military": "Militares",
 	"alert.setting.notify": "Notificações do browser",

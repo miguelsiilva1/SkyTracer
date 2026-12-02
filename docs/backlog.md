@@ -44,6 +44,8 @@ The project is managed with **Scrum** in two-week sprints. Priorities follow the
 
 Status: ✅ done · 🟡 partial (backend done, user interface pending)
 
+This section lists the criteria of the data collection stories. The criteria of every story, with its scenarios, design rationale and diagrams, are kept in its own folder under [use cases](system-documentation/use-cases/README.md).
+
 **US01** ✅
 - Given that the course receiver's `aircraft.json` is available, the system reads it every 3 seconds.
 - Fields from both dump1090-mutability (`altitude`, `speed`) and dump1090-fa (`alt_baro`, `gs`) are accepted.
@@ -75,15 +77,16 @@ Status: ✅ done · 🟡 partial (backend done, user interface pending)
 | Sprint | Dates | Goal | Stories |
 |---|---|---|---|
 | 0 | 10 – 16 Nov | Repository, architecture, Docker environment and backlog | — |
-| 1 | 17 – 30 Nov | Data collection and persistence running in the cloud | US01, US02, US05 ✅; backend of US03 and US04 (brought forward from Sprint 2); REST and WebSocket API; brought forward from Sprint 2: web map, aircraft panel and track (US03, US04, US06, US07, US10), adsb.fi source (US23) |
-| 2 | 1 – 14 Dec | Complete map with enrichment | US08 and US09 ✅ and US21 ✅ (brought forward to the end of Sprint 1); wider adsb.fi coverage; closing US03, US04, US06, US07 and US10 |
-| 3 | 15 – 28 Dec | Cross-platform application, alerts, replay and coverage | US12, US13, US17, US18 |
+| 1 | 17 – 30 Nov | Data collection and persistence running in the cloud | US01, US02, US05 ✅; backend of US03 and US04 (brought forward from Sprint 2); REST and WebSocket API; brought forward from Sprint 2: web map, aircraft panel and track (US03, US04, US06, US07, US10), adsb.fi source (US23); brought forward from Sprint 3: replay (US12) and alerts (US13) ✅, coverage data collection (US17) |
+| 2 | 1 – 14 Dec | Complete map with enrichment | US08 and US09 ✅ and US21 ✅ (brought forward to the end of Sprint 1); wider adsb.fi coverage ✅; notice when the course receiver is unavailable (US23); closing US03, US04, US06, US07 and US10 |
+| 3 | 15 – 28 Dec | Cross-platform application and coverage | US17, US18 |
 | 4 | 29 Dec – 5 Jan | Additional features, polishing, report and demo rehearsal | US11, US14–US16, US19 |
 
 ### 4.1 Changes to the plan
 
 - **Deployment (Sprint 1).** The backend was planned on an Oracle Cloud Always Free virtual machine, whose capacity was unavailable. It was rewritten in TypeScript for Cloudflare Workers with a Durable Object, and later moved to a home server (Node.js in Docker, published over HTTPS by Tailscale Funnel), because the free ADS-B network APIs reject requests from Cloudflare's addresses.
-- **Scope brought forward.** The web map, the aircraft panel, the track, the adsb.fi source, search and filters, and the Portuguese translation were delivered in Sprint 1, ahead of the plan, which leaves Sprint 2 for closing those stories and Sprint 3 unchanged.
+- **Scope brought forward.** The web map, the aircraft panel, the track, the adsb.fi source, search and filters, and the Portuguese translation were delivered in Sprint 1, ahead of the plan, which leaves Sprint 2 for closing those stories. Replay (US12) and alerts (US13) were also delivered at the end of Sprint 1, and the coverage grid (US17) started collecting data, so Sprint 3 keeps only the cross-platform application and the coverage analysis.
+- **Receiver outage (Sprint 2).** On 1 December the course receiver became unreachable. The backend kept serving the adsb.fi aircraft, and the application now states when the receiver is unavailable (US23). No history or coverage data is stored while the receiver is down.
 
 ## 5. Definition of Done
 

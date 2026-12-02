@@ -1,0 +1,37 @@
+@startuml
+autonumber
+participant "useReceiverDown" as R
+participant "TopBar" as TB
+participant "useLiveAircraft\n(WS /ws/live)" as WS
+participant "Tracker" as T
+participant "Collector" as C
+participant "dump1090\n(course receiver)" as D
+participant "adsb.fi" as N
+
+loop every iteration (~3 s)
+  T -> D : GET aircraft.json
+  alt answered
+    D --> T : aircraft[]
+    T -> C : ingest(parseSnapshot()); lastRead = now
+  else failure or timeout (5 s)
+    T -> T : log; keep the last state
+  end
+  opt next adsb.fi area is due (one area per turn)
+    T -> N : GET /api/v3/lat/{lat}/lon/{lon}/dist/250
+    N --> T : aircraft[]
+    T -> T : areas.set(url); merge areas (most recent state wins)
+  end
+  T -> T : liveAircraft(): receiver aircraft first;\nadsb.fi only for aircraft the receiver does not position
+  T --> WS : {ts, aircraft[]} filtered by inView(bbox)
+end
+
+loop every 30 s
+  R -> T : GET /health
+  T --> R : {last_read}
+  R -> R : down = last_read older than 90 s
+  R -> TB : receiverDown
+  opt receiverDown and live
+    TB -> TB : show "Porto receiver unavailable.\nShowing the adsb.fi network only"
+  end
+end
+@enduml

@@ -21,3 +21,11 @@ export async function fetchReplay(from: Date, minutes: number, signal?: AbortSig
 	if (!resp.ok) throw new Error(`replay: HTTP ${resp.status}`);
 	return resp.json();
 }
+
+/** Last time the backend read the course receiver (`GET /health`); null if it never did. */
+export async function fetchReceiverRead(signal?: AbortSignal): Promise<Date | null> {
+	const resp = await fetch(`${API_URL}/health`, { signal });
+	if (!resp.ok) throw new Error(`health: HTTP ${resp.status}`);
+	const { last_read } = (await resp.json()) as { last_read: string | null };
+	return last_read ? new Date(last_read) : null;
+}

@@ -23,11 +23,13 @@ export function SearchBox({
 	onChange,
 	matches,
 	onPick,
+	floating = false,
 }: {
 	filters: Filters;
 	onChange: (filters: Filters) => void;
 	matches: LiveAircraft[];
 	onPick: (aircraft: LiveAircraft) => void;
+	floating?: boolean; // results in a card over the content below, instead of in the flow
 }) {
 	const { c } = useTheme();
 	const { t } = useT();
@@ -68,7 +70,7 @@ export function SearchBox({
 				style={s.input}
 			/>
 			{searching ? (
-				<View accessibilityRole="list">
+				<View accessibilityRole="list" style={floating ? s.results : undefined}>
 					{matches.length ? (
 						<>
 							{matches.slice(0, MAX_RESULTS).map((a) => {
@@ -195,7 +197,20 @@ export function activeFilters(filters: Filters, sources: SourceFilter): number {
 
 const makeStyles = (c: Palette) =>
 	StyleSheet.create({
-		search: { gap: space[2] },
+		search: { gap: space[2], position: "relative" },
+		results: {
+			position: "absolute",
+			top: "100%",
+			left: 0,
+			right: 0,
+			marginTop: space[1],
+			backgroundColor: c.surface,
+			borderWidth: 1,
+			borderColor: c.rule,
+			borderRadius: radius.md,
+			paddingVertical: space[1],
+			paddingHorizontal: space[3],
+		},
 		input: {
 			fontFamily: font.text,
 			fontSize: size.sm,

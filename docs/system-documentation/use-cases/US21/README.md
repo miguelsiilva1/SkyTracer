@@ -8,7 +8,7 @@
 
 ## Acceptance Criteria
 
-- The title block has an EN / PT switch (in its settings section); the choice is remembered on the device and, on the first visit, follows the browser language.
+- The application bar has an EN / PT switch (in its settings menu); the choice is remembered on the device and, on the first visit, follows the browser language.
 - Every interface text (labels, status messages, errors) exists in both languages; the Portuguese dictionary is typed as complete, so a text added without its translation fails the type check.
 - Data from the receiver and the external sources (callsigns, airline and airport names, aircraft types) is shown as received, in both languages.
 - Numbers keep aeronautical units (feet, knots, degrees) in both languages.
