@@ -135,7 +135,9 @@ function Screen() {
 				) : null}
 				{current && !wide ? (
 					<AircraftSheet onClose={() => setSelected(null)}>
-						{(close, onScroll) => <AircraftPanel aircraft={current} onClose={close} sheet onScroll={onScroll} />}
+						{(close, onScroll, scrollable) => (
+							<AircraftPanel aircraft={current} onClose={close} sheet onScroll={onScroll} scrollable={scrollable} />
+						)}
 					</AircraftSheet>
 				) : null}
 			</View>

@@ -1,11 +1,11 @@
 /**
  * Bottom sheet for the aircraft panel on narrow screens. It opens half way, so the map stays
- * visible above it; dragging the handle (or scrolling the panel) opens it fully, dragging it
- * down closes it, and a tap on the handle switches between the two heights. Every change is
- * animated, closing included.
+ * visible above it. Swiping up anywhere on it opens it fully; swiping down (once the panel is
+ * scrolled to the top) brings it back half way or closes it; a tap on the handle switches between
+ * the two heights. Every change is animated, closing included.
  */
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, PanResponder, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, PanResponder, type PanResponderGestureState, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useT } from "../i18n";
 import { type Palette, radius, space } from "../theme";
 import { useTheme } from "../ThemeContext";
@@ -18,8 +18,11 @@ const native = Platform.OS !== "web";
 
 interface Props {
 	onClose: () => void;
-	/** The panel, given the animated close and a scroll handler that opens the sheet fully. */
-	children: (close: () => void, onScroll: (e: { nativeEvent: { contentOffset: { y: number } } }) => void) => ReactNode;
+	/**
+	 * The panel, given the animated close, a scroll handler (the sheet follows the scroll position)
+	 * and whether it may scroll: only when fully open, so a half open sheet moves instead.
+	 */
+	children: (close: () => void, onScroll: (e: { nativeEvent: { contentOffset: { y: number } } }) => void, scrollable: boolean) => ReactNode;
 }
 
 export default function AircraftSheet({ onClose, children }: Props) {
@@ -53,37 +56,47 @@ export default function AircraftSheet({ onClose, children }: Props) {
 	useEffect(() => go(current.current), [go]); // opens, and follows screen rotations
 
 	const start = useRef(0);
-	const pan = useMemo(
-		() =>
-			PanResponder.create({
-				onStartShouldSetPanResponder: () => true,
-				onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 4,
-				onPanResponderGrant: () => {
-					y.stopAnimation((v) => (start.current = v));
-				},
-				onPanResponderMove: (_, g) => y.setValue(Math.min(full, Math.max(0, start.current + g.dy))),
-				onPanResponderRelease: (_, g) => {
-					if (Math.abs(g.dy) < 4) return go(current.current === "half" ? "full" : "half"); // a tap
-					const shown = full - (start.current + g.dy);
-					if (g.vy > 1 || shown < half * 0.6) close();
-					else if (g.vy < -0.5 || shown > (half + full) / 2) go("full");
-					else go("half");
-				},
+	const scrollTop = useRef(0);
+	const pan = useMemo(() => {
+		const handlers = {
+			onPanResponderGrant: () => {
+				y.stopAnimation((v) => (start.current = v));
+			},
+			onPanResponderMove: (_: unknown, g: PanResponderGestureState) => y.setValue(Math.min(full, Math.max(0, start.current + g.dy))),
+			onPanResponderRelease: (_: unknown, g: PanResponderGestureState) => {
+				if (Math.abs(g.dy) < 4) return go(current.current === "half" ? "full" : "half"); // a tap on the handle
+				const shown = full - (start.current + g.dy);
+				if (g.vy > 1 || shown < half * 0.6) close();
+				else if (g.vy < -0.5 || shown > (half + full) / 2) go("full");
+				else go("half");
+			},
+			onPanResponderTerminationRequest: () => false,
+		};
+		return {
+			// the handle takes any touch: a tap or a drag
+			handle: PanResponder.create({ onStartShouldSetPanResponder: () => true, ...handlers }),
+			// the rest of the sheet takes vertical swipes the panel cannot scroll: any while half open,
+			// and downward ones once the panel is at its top
+			sheet: PanResponder.create({
+				onMoveShouldSetPanResponderCapture: (_, g) =>
+					Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5 && (current.current === "half" || (g.dy > 0 && scrollTop.current <= 0)),
+				...handlers,
 			}),
-		[y, full, half, go, close],
-	);
+		};
+	}, [y, full, half, go, close]);
 
-	const onScroll = useCallback(
-		(e: { nativeEvent: { contentOffset: { y: number } } }) => {
-			if (current.current === "half" && e.nativeEvent.contentOffset.y > 0) go("full");
-		},
-		[go],
-	);
+	const onScroll = useCallback((e: { nativeEvent: { contentOffset: { y: number } } }) => {
+		scrollTop.current = e.nativeEvent.contentOffset.y;
+	}, []);
 
 	return (
-		<Animated.View style={[s.sheet, { height: full, transform: [{ translateY: y }] }]}>
+		<Animated.View
+			{...pan.sheet.panHandlers}
+			onAccessibilityEscape={close}
+			style={[s.sheet, { height: full, transform: [{ translateY: y }] }]}
+		>
 			<View
-				{...pan.panHandlers}
+				{...pan.handle.panHandlers}
 				accessible
 				accessibilityRole="button"
 				accessibilityLabel={snap === "half" ? t("sheet.expand") : t("sheet.collapse")}
@@ -92,7 +105,7 @@ export default function AircraftSheet({ onClose, children }: Props) {
 			>
 				<View style={s.handle} />
 			</View>
-			<View style={s.body}>{children(close, onScroll)}</View>
+			<View style={s.body}>{children(close, onScroll, snap === "full")}</View>
 		</Animated.View>
 	);
 }

@@ -4,7 +4,7 @@
  * screens and after the strip in the bottom sheet. The values keep updating with every WebSocket message.
  */
 import { useMemo } from "react";
-import { Image, Linking, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Linking, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { altitudeColor } from "../altitude";
 import { font, type Palette, radius, size, space } from "../theme";
 import { type MessageKey, useT } from "../i18n";
@@ -37,9 +37,10 @@ interface AircraftPanelProps {
 	/** In the bottom sheet (narrow screens): the strip comes before the photo, so it shows when half open. */
 	sheet?: boolean;
 	onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+	scrollable?: boolean;
 }
 
-export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onScroll }: AircraftPanelProps) {
+export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onScroll, scrollable = true }: AircraftPanelProps) {
 	const { c } = useTheme();
 	const { t } = useT();
 	const s = useMemo(() => makeStyles(c), [c]);
@@ -96,12 +97,18 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 
 	return (
 		<View style={[s.panel, sheet && s.panelSheet]}>
-			<ScrollView contentContainerStyle={s.scroll} onScroll={onScroll} scrollEventThrottle={16}>
+			<ScrollView
+				contentContainerStyle={s.scroll}
+				onScroll={onScroll}
+				scrollEventThrottle={16}
+				scrollEnabled={scrollable}
+				style={sheet ? s.scrollSheet : undefined}
+			>
 				{sheet ? null : photo}
 				<View style={s.strip}>
 					<View style={[s.edge, { backgroundColor: edge }]} />
 					<View style={{ flex: 1 }}>
-						<View style={s.header}>
+						<View style={[s.header, !sheet && s.headerRoom]}>
 							<View style={{ flex: 1 }}>
 								<Text style={s.callsign}>{a.callsign ?? a.hex.toUpperCase()}</Text>
 								<Text style={s.identity}>
@@ -109,9 +116,6 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 								</Text>
 								{a.airline_name || a.operator ? <Text style={s.operator}>{a.airline_name ?? a.operator}</Text> : null}
 							</View>
-							<Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t("panel.close")} style={s.close}>
-								<Text style={s.closeText}>✕</Text>
-							</Pressable>
 						</View>
 
 						<View style={[s.source, fromReceiver ? s.sourceReceiver : s.sourceNetwork]}>
@@ -187,6 +191,16 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 				</View>
 				{sheet ? photo : null}
 			</ScrollView>
+			{sheet ? null : (
+				<Pressable
+					onPress={onClose}
+					accessibilityRole="button"
+					accessibilityLabel={t("panel.close")}
+					style={(state) => [s.close, (state as { hovered?: boolean }).hovered && s.closeHover]}
+				>
+					<Text style={s.closeText}>✕</Text>
+				</Pressable>
+			)}
 		</View>
 	);
 }
@@ -206,11 +220,29 @@ const makeStyles = (c: Palette) =>
 		},
 		edge: { width: 6 },
 		header: { flexDirection: "row", alignItems: "flex-start", padding: space[3] },
+		headerRoom: { paddingRight: space[6] + space[4] }, // clear of the close button when there is no photo
 		callsign: { fontFamily: font.code, fontSize: size.xl, fontWeight: "700", color: c.text, letterSpacing: 1 },
 		identity: { fontFamily: font.text, fontSize: size.sm, color: c.text, marginTop: space[1] },
 		operator: { fontFamily: font.text, fontSize: size.sm, color: c.textMuted, marginTop: 2 },
-		close: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: radius.sm },
-		closeText: { fontSize: size.md, color: c.textMuted },
+		// round button over the top corner of the panel (the photo, or the strip when there is none)
+		close: {
+			position: "absolute",
+			top: space[4] + space[2],
+			right: space[4] + space[2],
+			width: 32,
+			height: 32,
+			borderRadius: 16,
+			alignItems: "center",
+			justifyContent: "center",
+			backgroundColor: c.surface,
+			borderWidth: 1,
+			borderColor: c.rule,
+			...(Platform.OS === "web" ? ({ transitionProperty: "background-color", transitionDuration: "150ms" } as object) : null),
+		},
+		closeHover: { backgroundColor: c.surfaceSunk },
+		closeText: { fontSize: size.sm, lineHeight: size.sm, color: c.text },
+		// the page does not bounce or reload when the sheet is pulled down at the top
+		scrollSheet: Platform.OS === "web" ? ({ overscrollBehavior: "contain" } as object) : {},
 		alert: { backgroundColor: c.danger, paddingVertical: space[2], paddingHorizontal: space[3] },
 		alertText: { fontFamily: font.text, fontSize: size.sm, fontWeight: "700", color: c.surface },
 		route: {
