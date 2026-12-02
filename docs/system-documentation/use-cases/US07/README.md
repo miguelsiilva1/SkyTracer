@@ -9,7 +9,7 @@
 ## Acceptance Criteria
 
 - Selecting an aircraft on the map (or a search result, US09) opens the panel with the data already received over `/ws/live`, which includes the enrichment and the route, so no extra request is needed.
-- On wide screens the panel sits beside the map, with a round close button at its top corner. On narrow screens it is a bottom sheet that opens half way, so the map stays visible: swiping up opens it fully, and swiping down (once the panel is scrolled to the top) brings it back half way or closes it, with an animation.
+- On wide screens the panel sits beside the map, with a round close button at its top corner. On narrow screens it is a bottom sheet that opens half way, so the map stays visible: swiping up opens it fully, leaving a strip of the map visible above it, and swiping down (once the panel is scrolled to the top) moves it one step at a time, from fully open to half way to closed, with an animation.
 - The panel displays: photo with credit, callsign, registration, model, operator, route (origin → destination), altitude (ft), ground speed (kt), track, vertical rate (climbing / descending), squawk, ICAO address, signal (dBFS) and position source (ADS-B or MLAT).
 - The panel states the source of the aircraft (Porto receiver or adsb.fi) and, for adsb.fi, shows the extra parameters it provides (US23).
 - Emergency squawks (`7500`, `7600`, `7700`) are highlighted with their meaning.
