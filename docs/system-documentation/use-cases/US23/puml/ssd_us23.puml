@@ -1,0 +1,17 @@
+@startuml
+autonumber
+actor "User" as A
+participant "System" as S
+
+A -> S : openLiveMap(visibleArea)
+activate S
+loop every live update
+  S --> A : receiver aircraft, and adsb.fi aircraft in the visible area\n(source of each aircraft)
+end
+deactivate S
+opt the course receiver is unavailable
+  S --> A : notice "Porto receiver unavailable",\nadsb.fi aircraft only
+end
+A -> S : selectAircraft(hex)
+S --> A : details, position source and adsb.fi parameters
+@enduml
