@@ -29,6 +29,7 @@ interface TopBarProps {
 	networkCount: number;
 	updatedAt: Date | null;
 	status: ConnectionStatus;
+	receiverDown: boolean;
 	sources: SourceFilter;
 	onSources: (value: SourceFilter) => void;
 	filters: Filters;
@@ -48,7 +49,9 @@ export default function TopBar(p: TopBarProps) {
 	const { language, setLanguage, t } = useT();
 	const s = useMemo(() => makeStyles(c), [c]);
 	const [open, setOpen] = useState(false);
-	const dot = p.status === "live" && p.replayAt === null ? c.blue : c.warning;
+	// the notice only applies to the live airspace: a replay shows stored receiver data
+	const receiverDown = p.receiverDown && p.status === "live" && p.replayAt === null;
+	const dot = p.status === "live" && p.replayAt === null && !receiverDown ? c.blue : c.warning;
 	const gradient = `linear-gradient(90deg, ${altitudeStops.map(([, col], i) => `${col} ${(i / (altitudeStops.length - 1)) * 100}%`).join(", ")})`;
 	const hasNetwork = p.networkCount > 0;
 	const nActive = activeFilters(p.filters, p.sources);
@@ -160,6 +163,7 @@ export default function TopBar(p: TopBarProps) {
 						) : null}
 					</View>
 				</View>
+				{receiverDown ? <Text style={[s.statusText, s.notice]}>{t("status.receiverDown")}</Text> : null}
 
 				<View style={p.compact ? s.searchCompact : s.section}>
 					<View style={p.compact ? s.grow : undefined}>
@@ -208,6 +212,7 @@ const makeStyles = (c: Palette) =>
 		status: { flexDirection: "row", alignItems: "center", gap: space[2], marginTop: space[1], flexShrink: 1 },
 		dot: { width: 8, height: 8, borderRadius: 4 },
 		statusText: { flexShrink: 1, fontFamily: font.text, fontSize: size.xs, color: c.text },
+		notice: { color: c.warning, fontWeight: "700", marginTop: -space[2], paddingBottom: space[3] },
 		replay: { marginLeft: "auto", borderWidth: 1, borderColor: c.rule, borderRadius: radius.md, paddingVertical: 2, paddingHorizontal: space[2] },
 		replayText: { fontFamily: font.text, fontSize: size.xs, color: c.text },
 		section: { gap: space[3], paddingVertical: space[4], borderTopWidth: 1, borderColor: c.rule },

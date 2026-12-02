@@ -14,6 +14,7 @@ import { LanguageProvider } from "./src/i18n";
 import { ThemeProvider, useTheme } from "./src/ThemeContext";
 import type { LiveAircraft, TrackPoint } from "./src/types";
 import { useLiveAircraft } from "./src/useLiveAircraft";
+import { useReceiverDown } from "./src/useReceiverDown";
 import { useReplay } from "./src/useReplay";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap";
@@ -22,6 +23,7 @@ const WIDE = 768;
 function Screen() {
 	const { name, c } = useTheme();
 	const { aircraft, updatedAt, status, setView } = useLiveAircraft();
+	const receiverDown = useReceiverDown();
 	const [bbox, setBbox] = useState<[number, number, number, number] | null>(null);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [track, setTrack] = useState<TrackPoint[]>([]);
@@ -81,6 +83,7 @@ function Screen() {
 					networkCount={base.length - receiverCount}
 					updatedAt={updatedAt}
 					status={status}
+					receiverDown={receiverDown}
 					sources={sources}
 					onSources={setSources}
 					filters={filters}
