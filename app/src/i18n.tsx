@@ -5,6 +5,7 @@
  */
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
+import { load, save } from "./storage";
 
 const en = {
 	"theme.group": "Map theme",
@@ -86,6 +87,7 @@ const en = {
 	"replay.pause": "Pause",
 	"replay.speed": "Replay speed",
 	"replay.jump": "Go to date and time (UTC)",
+	"replay.pick": "Date and time",
 	"replay.loading": "Loading the history…",
 	"replay.error": "Could not load the history. Retrying when the time changes.",
 	"replay.empty": "No aircraft stored at this moment",
@@ -106,7 +108,6 @@ const en = {
 	"alert.military": "Military aircraft",
 	"alert.watch": "On your watch list",
 	"alert.dismiss": "Dismiss alert",
-	"native.mapComing": "The map is available on the web for now. The Android and iOS map arrives in Sprint 3.",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -193,6 +194,7 @@ const pt: Record<MessageKey, string> = {
 	"replay.pause": "Pausa",
 	"replay.speed": "Velocidade do replay",
 	"replay.jump": "Ir para data e hora (UTC)",
+	"replay.pick": "Data e hora",
 	"replay.loading": "A carregar o histórico…",
 	"replay.error": "Não foi possível carregar o histórico. Tenta de novo ao mudar a hora.",
 	"replay.empty": "Sem aeronaves guardadas neste momento",
@@ -213,21 +215,17 @@ const pt: Record<MessageKey, string> = {
 	"alert.military": "Aeronave militar",
 	"alert.watch": "Na tua lista",
 	"alert.dismiss": "Fechar alerta",
-	"native.mapComing": "Por agora, o mapa só está disponível na web. O mapa para Android e iOS chega no Sprint 3.",
 };
 
 const dictionaries: Record<Language, Partial<Record<MessageKey, string>>> = { en, pt };
 const STORAGE_KEY = "skytracer.language";
 
 function initialLanguage(): Language {
-	if (Platform.OS !== "web") return "en";
-	try {
-		const saved = window.localStorage.getItem(STORAGE_KEY);
-		if (saved === "en" || saved === "pt") return saved;
-	} catch {
-		// storage unavailable: use the browser language
-	}
-	return navigator.language?.toLowerCase().startsWith("pt") ? "pt" : "en";
+	const saved = load(STORAGE_KEY);
+	if (saved === "en" || saved === "pt") return saved;
+	// otherwise the browser or device language
+	const locale = Platform.OS === "web" ? navigator.language : Intl.DateTimeFormat().resolvedOptions().locale;
+	return locale?.toLowerCase().startsWith("pt") ? "pt" : "en";
 }
 
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
@@ -244,13 +242,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 	const [language, setLanguage] = useState<Language>(initialLanguage);
 
 	useEffect(() => {
-		if (Platform.OS !== "web") return;
-		try {
-			window.localStorage.setItem(STORAGE_KEY, language);
-		} catch {
-			// not persisted; the choice still applies to this visit
-		}
-		document.documentElement.lang = language;
+		save(STORAGE_KEY, language);
+		if (Platform.OS === "web") document.documentElement.lang = language;
 	}, [language]);
 
 	const value = useMemo<LanguageValue>(() => {

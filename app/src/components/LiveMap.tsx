@@ -1,26 +1,122 @@
 /**
- * Native (Android/iOS) map: planned for Sprint 3 (US18) with @maplibre/maplibre-react-native,
- * which needs a development build. Until then the native app shows this notice.
+ * Live map for Android and iOS (MapLibre Native), with the same base maps, layers and behaviour
+ * as the web map: aircraft rotated by their track and coloured by altitude (US06), the selected
+ * aircraft with a ring and its track (US10), and the theme tint of the base map.
  */
-import { StyleSheet, Text, View } from "react-native";
-import { font, size, space } from "../theme";
-import { useT } from "../i18n";
+import { Camera, type CameraRef, GeoJSONSource, Images, Layer, type LayerProps, Map, type MapRef } from "@maplibre/maplibre-react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Linking, StyleSheet, Text, View } from "react-native";
+import { MAP_CENTER, MAP_ZOOM } from "../config";
+import { font, mapStyles, type Palette, size, space, type ThemeName, tintMap } from "../theme";
 import { useTheme } from "../ThemeContext";
-import type { LiveMapProps } from "./LiveMap.web";
+import { AIRCRAFT_CREDIT, aircraftFeatures, baseMapTint, EMPTY, type LiveMapProps, overlayLayers, trackFeatures } from "./mapData";
 
-export type { MapFocus } from "./LiveMap.web";
+export type { LiveMapProps, MapFocus } from "./mapData";
 
-export default function LiveMap(_: LiveMapProps) {
-	const { c } = useTheme();
-	const { t } = useT();
+const IMAGES = {
+	plane: { source: require("../../assets/map/plane.png"), sdf: true },
+	"plane-outline": { source: require("../../assets/map/plane-outline.png"), sdf: true },
+};
+
+type Style = { layers: { id: string; type: string; paint?: Record<string, unknown> }[] } & Record<string, unknown>;
+
+/** The theme's base map, downloaded once and tinted like the web map; null while it loads. */
+function useBaseMap(name: ThemeName, c: Palette): Style | null {
+	const [styles, setStyles] = useState<Partial<Record<ThemeName, Style>>>({});
+	const raw = styles[name];
+	useEffect(() => {
+		if (raw) return;
+		const ctrl = new AbortController();
+		fetch(mapStyles[name], { signal: ctrl.signal })
+			.then((r) => r.json())
+			.then((style: Style) => setStyles((all) => ({ ...all, [name]: style })))
+			.catch(() => {});
+		return () => ctrl.abort();
+	}, [name, raw]);
+	return useMemo(() => {
+		if (!raw || !tintMap[name]) return raw ?? null;
+		const tints = new globalThis.Map(baseMapTint(raw.layers, c).map((t) => [t.id, t]));
+		return {
+			...raw,
+			layers: raw.layers.map((l) => {
+				const t = tints.get(l.id);
+				return t ? { ...l, paint: { ...l.paint, [t.property]: t.value } } : l;
+			}),
+		};
+	}, [raw, name, c]);
+}
+
+export default function LiveMap({ aircraft, selectedHex, track, focus, onViewport, onSelect }: LiveMapProps) {
+	const { name, c } = useTheme();
+	const style = useBaseMap(name, c);
+	const map = useRef<MapRef>(null);
+	const camera = useRef<CameraRef>(null);
+	const layers = useMemo(() => overlayLayers(c), [c]);
+	const live = aircraft.find((a) => a.hex === selectedHex);
+
+	useEffect(() => {
+		if (!focus) return;
+		map.current
+			?.getZoom()
+			.then((zoom) => camera.current?.flyTo({ center: [focus.lon, focus.lat], zoom: Math.max(zoom, 8) }))
+			.catch(() => {});
+	}, [focus]);
+
+	if (!style) return <View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]} />;
+
+	// the "selected" layer shows a ring around the selected aircraft only
+	const layer = (id: string) => {
+		const spec = layers.find((l) => l.id === id)!;
+		const props = (id === "selected" ? { ...spec, filter: ["==", ["get", "hex"], selectedHex ?? ""] } : spec) as LayerProps;
+		return <Layer key={id} {...props} />;
+	};
+
 	return (
-		<View style={[styles.box, { backgroundColor: c.bg }]}>
-			<Text style={[styles.text, { color: c.textMuted }]}>{t("native.mapComing")}</Text>
+		<View style={StyleSheet.absoluteFill}>
+			<Map
+				ref={map}
+				style={StyleSheet.absoluteFill}
+				mapStyle={style as never}
+				logo={false}
+				compass={false}
+				attributionPosition={{ bottom: space[2], right: space[2] }}
+				onPress={() => onSelect(null)}
+				onRegionDidChange={(e) => {
+					// the area shown, with a quarter of its size as margin, so small pans need no update
+					const [west, south, east, north] = e.nativeEvent.bounds;
+					const dx = (east - west) / 4;
+					const dy = (north - south) / 4;
+					onViewport?.([west - dx, Math.max(-90, south - dy), east + dx, Math.min(90, north + dy)]);
+				}}
+			>
+				<Camera ref={camera} initialViewState={{ center: MAP_CENTER, zoom: MAP_ZOOM }} />
+				<Images images={IMAGES} />
+				<GeoJSONSource id="track" data={selectedHex ? trackFeatures(track, live) : EMPTY}>
+					{layer("track")}
+				</GeoJSONSource>
+				<GeoJSONSource
+					id="aircraft"
+					data={aircraftFeatures(aircraft)}
+					onPress={(e) => {
+						e.stopPropagation();
+						const hex = e.nativeEvent.features[0]?.properties?.hex;
+						if (hex) onSelect(String(hex));
+					}}
+				>
+					{layer("selected")}
+					{layer("aircraft")}
+				</GeoJSONSource>
+			</Map>
+			<Text style={[styles.credit, { color: c.textMuted, backgroundColor: c.surface }]}>
+				{AIRCRAFT_CREDIT.replace(" adsb.fi", " ")}
+				<Text style={{ color: c.magenta }} accessibilityRole="link" onPress={() => Linking.openURL("https://adsb.fi")}>
+					adsb.fi
+				</Text>
+			</Text>
 		</View>
 	);
 }
 
 const styles = StyleSheet.create({
-	box: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: space[5] },
-	text: { fontFamily: font.text, fontSize: size.sm, textAlign: "center" },
+	credit: { position: "absolute", left: space[2], bottom: space[2], fontFamily: font.text, fontSize: size.xs - 2, paddingHorizontal: space[1], borderRadius: 2 },
 });

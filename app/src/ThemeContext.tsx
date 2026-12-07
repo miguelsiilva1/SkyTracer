@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
-import { Platform } from "react-native";
+import { Appearance, Platform } from "react-native";
+import { load, save } from "./storage";
 import { type Palette, palettes, type ThemeName } from "./theme";
 
 const STORAGE_KEY = "skytracer.theme";
@@ -15,14 +16,10 @@ const ThemeContext = createContext<ThemeValue | null>(null);
 const THEMES: ThemeName[] = ["light", "dark", "standard"];
 
 function initialTheme(): ThemeName {
-	if (Platform.OS !== "web") return "dark";
-	try {
-		const saved = window.localStorage.getItem(STORAGE_KEY) as ThemeName | null;
-		if (saved && THEMES.includes(saved)) return saved;
-	} catch {
-		// storage unavailable: fall back to the system preference
-	}
-	return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+	const saved = load(STORAGE_KEY) as ThemeName | null;
+	if (saved && THEMES.includes(saved)) return saved;
+	// otherwise the system preference
+	return Appearance.getColorScheme() === "light" ? "light" : "dark";
 }
 
 /** Light, dark or standard map theme, remembered on the device. */
@@ -30,13 +27,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 	const [name, setTheme] = useState<ThemeName>(initialTheme);
 
 	useEffect(() => {
-		if (Platform.OS !== "web") return;
-		try {
-			window.localStorage.setItem(STORAGE_KEY, name);
-		} catch {
-			// not persisted; the choice still applies to this visit
-		}
-		document.documentElement.style.colorScheme = name === "dark" ? "dark" : "light";
+		save(STORAGE_KEY, name);
+		if (Platform.OS === "web") document.documentElement.style.colorScheme = name === "dark" ? "dark" : "light";
 	}, [name]);
 
 	const value = useMemo(() => ({ name, c: palettes[name], setTheme }), [name]);

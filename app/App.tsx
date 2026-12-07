@@ -1,6 +1,7 @@
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchTrack } from "./src/api";
 import { useAlerts } from "./src/alerts";
 import { applyFilters, type Filters, NO_FILTERS } from "./src/filters";
@@ -12,6 +13,7 @@ import { AlertToasts, useDescribeAlert } from "./src/components/Alerts";
 import ReplayBar from "./src/components/ReplayBar";
 import TopBar, { type SourceFilter } from "./src/components/TopBar";
 import { TRACK_MINUTES, TRACK_REFRESH_MS } from "./src/config";
+import { useAppFonts } from "./src/fonts";
 import { LanguageProvider } from "./src/i18n";
 import { ThemeProvider, useTheme } from "./src/ThemeContext";
 import type { LiveAircraft, TrackPoint } from "./src/types";
@@ -24,6 +26,7 @@ const WIDE = 768;
 
 function Screen() {
 	const { name, c } = useTheme();
+	const insets = useSafeAreaInsets(); // status and navigation bars on Android and iOS
 	const { aircraft, updatedAt, status, setView } = useLiveAircraft();
 	const receiverDown = useReceiverDown();
 	const [bbox, setBbox] = useState<[number, number, number, number] | null>(null);
@@ -76,7 +79,7 @@ function Screen() {
 	};
 
 	return (
-		<View style={[styles.root, { backgroundColor: c.bg }]}>
+		<View style={[styles.root, { backgroundColor: c.surface, paddingTop: insets.top }]}>
 			<StatusBar style={name === "dark" ? "light" : "dark"} />
 			<TopBar
 				receiverCount={receiverCount}
@@ -152,12 +155,15 @@ export default function App() {
 		document.head.appendChild(link);
 	}, []);
 
+	if (!useAppFonts()) return null;
 	return (
-		<LanguageProvider>
-			<ThemeProvider>
-				<Screen />
-			</ThemeProvider>
-		</LanguageProvider>
+		<SafeAreaProvider>
+			<LanguageProvider>
+				<ThemeProvider>
+					<Screen />
+				</ThemeProvider>
+			</LanguageProvider>
+		</SafeAreaProvider>
 	);
 }
 

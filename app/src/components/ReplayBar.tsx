@@ -3,13 +3,14 @@
  * speed, jumps, a date and time field, and the way back to live. The warning colour marks that
  * the map is not showing the present.
  */
-import { createElement, useMemo } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useMemo } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useT } from "../i18n";
 import { font, type Palette, radius, size, space } from "../theme";
 import { useTheme } from "../ThemeContext";
 import { RETENTION_MS, type Speed, SPEEDS } from "../useReplay";
 import { LEGEND_WIDTH } from "./Legend";
+import ReplayTimeField from "./ReplayTimeField";
 import Segmented from "./Segmented";
 
 const MINUTE = 60_000;
@@ -73,29 +74,7 @@ export default function ReplayBar(p: ReplayBarProps) {
 					value={String(p.speed)}
 					onChange={(v) => p.onSpeed(Number(v) as Speed)}
 				/>
-				{Platform.OS === "web"
-					? createElement("input", {
-							type: "datetime-local",
-							"aria-label": t("replay.jump"),
-							value: iso.slice(0, 16),
-							min: new Date(now - RETENTION_MS).toISOString().slice(0, 16),
-							max: new Date(now).toISOString().slice(0, 16),
-							onChange: (e: { target: { value: string } }) => {
-								const v = Date.parse(`${e.target.value}Z`);
-								if (Number.isFinite(v)) p.onSeek(v);
-							},
-							style: {
-								fontFamily: font.text,
-								fontSize: size.xs,
-								color: c.text,
-								background: c.surfaceSunk,
-								border: `1px solid ${c.rule}`,
-								borderRadius: radius.md,
-								padding: `${space[1]}px ${space[2]}px`,
-								colorScheme: "light dark",
-							},
-						})
-					: null}
+				<ReplayTimeField at={p.at} min={now - RETENTION_MS} max={now} onSeek={p.onSeek} />
 			</View>
 			{note ? <Text style={s.note}>{note}</Text> : null}
 		</View>

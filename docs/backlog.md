@@ -78,8 +78,8 @@ This section lists the criteria of the data collection stories. The criteria of 
 |---|---|---|---|
 | 0 | 10 – 16 Nov | Repository, architecture, Docker environment and backlog | — |
 | 1 | 17 – 30 Nov | Data collection and persistence running in the cloud | US01, US02, US05 ✅; backend of US03 and US04 (brought forward from Sprint 2); REST and WebSocket API; brought forward from Sprint 2: web map, aircraft panel and track (US03, US04, US06, US07, US10), adsb.fi source (US23); brought forward from Sprint 3: replay (US12) and alerts (US13) ✅, coverage data collection (US17) |
-| 2 | 1 – 14 Dec | Complete map with enrichment | US08 and US09 ✅ and US21 ✅ (brought forward to the end of Sprint 1); wider adsb.fi coverage ✅; notice when the course receiver is unavailable (US23); closing US03, US04, US06, US07 and US10 |
-| 3 | 15 – 28 Dec | Cross-platform application and coverage | US17, US18 |
+| 2 | 1 – 14 Dec | Complete map with enrichment | US08 and US09 ✅ and US21 ✅ (brought forward to the end of Sprint 1); wider adsb.fi coverage ✅; notice when the course receiver is unavailable (US23); web and Android application with the native map (US18, brought forward); closing US03, US04, US06, US07 and US10 |
+| 3 | 15 – 28 Dec | Cross-platform application and coverage | US17, iOS build of US18 |
 | 4 | 29 Dec – 5 Jan | Additional features, polishing, report and demo rehearsal | US11, US14–US16, US19 |
 
 ### 4.1 Changes to the plan

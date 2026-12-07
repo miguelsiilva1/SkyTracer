@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import type { LiveAircraft } from "./types";
+import { load, save } from "./storage";
 
 export interface AlertSettings {
 	emergency: boolean;
@@ -31,9 +32,8 @@ const EMERGENCY = new Set(["7500", "7600", "7700"]);
 const MAX_SHOWN = 4;
 
 function loadSettings(): AlertSettings {
-	if (Platform.OS !== "web") return DEFAULTS;
 	try {
-		const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<AlertSettings> | null;
+		const saved = JSON.parse(load(STORAGE_KEY) ?? "null") as Partial<AlertSettings> | null;
 		return saved ? { ...DEFAULTS, ...saved, watch: Array.isArray(saved.watch) ? saved.watch.map(String) : [] } : DEFAULTS;
 	} catch {
 		return DEFAULTS;
@@ -59,12 +59,7 @@ export function useAlerts(aircraft: LiveAircraft[], enabled: boolean, describe: 
 
 	const setSettings = useCallback((next: AlertSettings) => {
 		setSettingsState(next);
-		if (Platform.OS !== "web") return;
-		try {
-			window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-		} catch {
-			// not persisted; the settings still apply to this visit
-		}
+		save(STORAGE_KEY, JSON.stringify(next));
 	}, []);
 
 	useEffect(() => {

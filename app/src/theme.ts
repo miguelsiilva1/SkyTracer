@@ -3,6 +3,7 @@
  * chart magenta) and from ATC flight progress strips; text uses B612, the typeface Airbus
  * designed for cockpit displays.
  */
+import { Platform } from "react-native";
 
 /** light: chart paper; dark: instrument panel; standard: a regular street map with the light panels. */
 export type ThemeName = "light" | "dark" | "standard";
@@ -75,10 +76,14 @@ export const altitudeStops: readonly [number, string][] = [
 ];
 export const groundColor = "#7A8691";
 
-export const font = {
-	text: "B612, 'Segoe UI', system-ui, sans-serif",
-	code: "'B612 Mono', ui-monospace, monospace", // callsigns, squawks, ICAO and IATA codes only
-} as const;
+/** On the web a CSS font stack; on Android and iOS the families loaded by `useAppFonts`. */
+export const font =
+	Platform.OS === "web"
+		? {
+				text: "B612, 'Segoe UI', system-ui, sans-serif",
+				code: "'B612 Mono', ui-monospace, monospace", // callsigns, squawks, ICAO and IATA codes only
+			}
+		: { text: "B612", code: "B612 Mono" };
 
 export const size = { xs: 12, sm: 14, md: 16, lg: 20, xl: 26, xxl: 34 } as const;
 
