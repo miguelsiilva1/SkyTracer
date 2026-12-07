@@ -106,7 +106,6 @@ const en = {
 	"alert.military": "Military aircraft",
 	"alert.watch": "On your watch list",
 	"alert.dismiss": "Dismiss alert",
-	"native.mapComing": "The map is available on the web for now. The Android and iOS map arrives in Sprint 3.",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -213,7 +212,6 @@ const pt: Record<MessageKey, string> = {
 	"alert.military": "Aeronave militar",
 	"alert.watch": "Na tua lista",
 	"alert.dismiss": "Fechar alerta",
-	"native.mapComing": "Por agora, o mapa só está disponível na web. O mapa para Android e iOS chega no Sprint 3.",
 };
 
 const dictionaries: Record<Language, Partial<Record<MessageKey, string>>> = { en, pt };

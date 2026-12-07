@@ -3,7 +3,6 @@
  * coloured by altitude (US06); the selected aircraft gets a ring and its track (US10). The base
  * map follows the day / night theme.
  */
-import type { Feature, FeatureCollection } from "geojson";
 import {
 	type GeoJSONSource,
 	Map as MapLibre,
@@ -14,33 +13,15 @@ import {
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
-import { altitudeColor } from "../altitude";
 import { MAP_CENTER, MAP_ZOOM } from "../config";
 import { mapStyles, type Palette, type ThemeName, tintMap } from "../theme";
 import { useTheme } from "../ThemeContext";
-import type { LiveAircraft, TrackPoint } from "../types";
+import { AIRCRAFT_CREDIT, aircraftFeatures, baseMapTint, EMPTY, type LiveMapProps, overlayLayers, trackFeatures } from "./mapData";
+
+export type { LiveMapProps, MapFocus } from "./mapData";
 
 // worker copied to public/ by scripts/copy-maplibre-worker.mjs
 setWorkerUrl(`${process.env.EXPO_BASE_URL ?? ""}/maplibre-gl-worker.mjs`);
-
-/** Where to centre the map; a new `key` moves it again to the same place. */
-export interface MapFocus {
-	lon: number;
-	lat: number;
-	key: number;
-}
-
-export interface LiveMapProps {
-	aircraft: LiveAircraft[];
-	selectedHex: string | null;
-	track: TrackPoint[];
-	focus?: MapFocus | null;
-	/** Area shown, with a margin around it: [west, south, east, north]. */
-	onViewport?: (bbox: [number, number, number, number]) => void;
-	onSelect: (hex: string | null) => void;
-}
-
-const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
 /**
  * Aircraft silhouette pointing north, used as an SDF icon so it can be tinted per altitude:
@@ -69,48 +50,9 @@ function planeIcon(outline = false): ImageData {
 	return ctx.getImageData(0, 0, s, s);
 }
 
-function aircraftFeatures(list: LiveAircraft[]): FeatureCollection {
-	return {
-		type: "FeatureCollection",
-		features: list.map((a) => ({
-			type: "Feature",
-			geometry: { type: "Point", coordinates: [a.lon, a.lat] },
-			properties: {
-				hex: a.hex,
-				source: a.source,
-				priority: a.source === "receiver" ? 1 : 0,
-				label: a.callsign ?? a.registration ?? a.hex.toUpperCase(),
-				track: a.track_deg ?? 0,
-				color: altitudeColor(a.altitude_ft, a.on_ground),
-			},
-		})),
-	};
-}
-
-/** One segment per pair of points, so each can carry the colour of its altitude. */
-function trackFeatures(points: TrackPoint[], live: LiveAircraft | undefined): FeatureCollection {
-	const all = live
-		? [...points, { lat: live.lat, lon: live.lon, altitude_ft: live.altitude_ft, on_ground: live.on_ground }]
-		: points;
-	const features: Feature[] = [];
-	for (let i = 1; i < all.length; i++) {
-		const a = all[i - 1]!;
-		const b = all[i]!;
-		features.push({
-			type: "Feature",
-			geometry: { type: "LineString", coordinates: [[a.lon, a.lat], [b.lon, b.lat]] },
-			properties: { color: altitudeColor(b.altitude_ft, b.on_ground) },
-		});
-	}
-	return { type: "FeatureCollection", features };
-}
-
 /** Tints the base map's land and water with the theme, so map and panels read as one surface. */
 function tintBaseMap(m: MapLibre, c: Palette) {
-	for (const layer of m.getStyle().layers) {
-		if (layer.type === "background" && layer.id === "background") m.setPaintProperty(layer.id, "background-color", c.bg);
-		else if (layer.type === "fill" && layer.id.startsWith("water")) m.setPaintProperty(layer.id, "fill-color", c.surfaceSunk);
-	}
+	for (const t of baseMapTint(m.getStyle().layers, c)) m.setPaintProperty(t.id, t.property, t.value);
 }
 
 /** Icon, sources and layers on top of the base map; added again after every style change. */
@@ -120,54 +62,7 @@ function addOverlay(m: MapLibre, c: Palette, theme: ThemeName) {
 	if (!m.hasImage("plane-outline")) m.addImage("plane-outline", planeIcon(true), { sdf: true });
 	m.addSource("track", { type: "geojson", data: EMPTY });
 	m.addSource("aircraft", { type: "geojson", data: EMPTY });
-	m.addLayer({
-		id: "track",
-		type: "line",
-		source: "track",
-		layout: { "line-cap": "round", "line-join": "round" },
-		paint: { "line-color": ["get", "color"], "line-width": 3 },
-	});
-	m.addLayer({
-		id: "selected",
-		type: "circle",
-		source: "aircraft",
-		filter: ["==", ["get", "hex"], ""],
-		paint: {
-			"circle-radius": 16,
-			"circle-color": "transparent",
-			"circle-stroke-color": c.selection,
-			"circle-stroke-width": 1.5,
-		},
-	});
-	m.addLayer({
-		id: "aircraft",
-		type: "symbol",
-		source: "aircraft",
-		layout: {
-			"icon-image": ["match", ["get", "source"], "receiver", "plane", "plane-outline"],
-			"icon-size": 0.55,
-			"icon-rotate": ["get", "track"],
-			"icon-rotation-alignment": "map",
-			// the course receiver's aircraft are drawn on top, and their labels win placement
-			"symbol-sort-key": ["-", 1, ["get", "priority"]],
-			"icon-allow-overlap": true,
-			"icon-ignore-placement": true,
-			"text-field": ["step", ["zoom"], "", 8, ["get", "label"]],
-			"text-font": ["noto_sans_regular"],
-			"text-size": 11,
-			"text-offset": [0, 1.6],
-			"text-anchor": "top",
-			"text-optional": true,
-		},
-		paint: {
-			"icon-color": ["get", "color"],
-			"icon-halo-color": c.bg,
-			"icon-halo-width": 1,
-			"text-color": c.text,
-			"text-halo-color": c.bg,
-			"text-halo-width": 1.5,
-		},
-	});
+	for (const layer of overlayLayers(c)) m.addLayer(layer);
 }
 
 export default function LiveMap({ aircraft, selectedHex, track, focus, onViewport, onSelect }: LiveMapProps) {
@@ -193,7 +88,7 @@ export default function LiveMap({ aircraft, selectedHex, track, focus, onViewpor
 			attributionControl: {
 				compact: true,
 				// adsb.fi terms: cite adsb.fi with a link to its home page
-				customAttribution: 'Aircraft: STAER receiver (Porto) and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>',
+				customAttribution: AIRCRAFT_CREDIT.replace("adsb.fi", '<a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>'),
 			},
 		});
 		m.addControl(new NavigationControl({ showCompass: false }), "bottom-right");

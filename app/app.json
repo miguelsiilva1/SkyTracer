@@ -7,7 +7,8 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "pt.isep.skytracer"
     },
     "android": {
       "adaptiveIcon": {
@@ -16,7 +17,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "pt.isep.skytracer"
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -33,6 +35,16 @@
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#172532"
-    }
+    },
+    "plugins": [
+      "@maplibre/maplibre-react-native",
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "99e4098c-ecb7-49c5-b0a0-4c5666fa20c7"
+      }
+    },
+    "owner": "miguelsiilva1"
   }
 }

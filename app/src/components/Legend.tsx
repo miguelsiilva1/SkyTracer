@@ -4,11 +4,14 @@
  * sits in the menu on narrow ones.
  */
 import { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { useT } from "../i18n";
 import { altitudeStops, font, type Palette, radius, size, space } from "../theme";
 import { useTheme } from "../ThemeContext";
 
+const COLORS = altitudeStops.map(([, col]) => col) as unknown as readonly [string, string, ...string[]];
+const LOCATIONS = altitudeStops.map((_, i) => i / (altitudeStops.length - 1)) as unknown as readonly [number, number, ...number[]];
 const gradient = `linear-gradient(90deg, ${altitudeStops.map(([, col], i) => `${col} ${(i / (altitudeStops.length - 1)) * 100}%`).join(", ")})`;
 
 export default function Legend({ showSources, floating = false }: { showSources: boolean; floating?: boolean }) {
@@ -18,7 +21,11 @@ export default function Legend({ showSources, floating = false }: { showSources:
 	return (
 		<View style={[s.legend, floating && s.floating]} accessibilityLabel={floating ? t("section.legend") : undefined}>
 			<View>
-				<View style={[s.scale, { backgroundImage: gradient } as object]} />
+				{Platform.OS === "web" ? (
+					<View style={[s.scale, { backgroundImage: gradient } as object]} />
+				) : (
+					<LinearGradient colors={COLORS} locations={LOCATIONS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.scale} />
+				)}
 				<View style={s.ticks}>
 					{altitudeStops.map(([ft]) => (
 						<Text key={ft} style={s.tick}>
