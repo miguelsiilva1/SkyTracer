@@ -1,0 +1,30 @@
+@startuml
+autonumber
+participant "App" as App
+participant "fonts\n(.ts / .web.ts)" as F
+participant "storage\n(.ts / .web.ts)" as St
+participant "LiveMap\n(.tsx: MapLibre Native)" as M
+participant "mapData\n(shared)" as D
+participant "VersaTiles" as V
+participant "useLiveAircraft\n(WS /ws/live)" as WS
+
+App -> F : useAppFonts()
+F --> App : B612 loaded (native) / Google Fonts (web)
+App -> St : load("skytracer.theme"), load("skytracer.language"), load("skytracer.alerts")
+St --> App : saved settings (SQLite kv-store / localStorage)
+App -> M : render(aircraft, selectedHex, track)
+M -> V : GET style.json (theme)
+V --> M : style
+M -> D : baseMapTint(style.layers, palette)
+D --> M : paint changes
+M -> M : apply tint; <Map mapStyle=style>
+M -> D : overlayLayers(palette)
+D --> M : track, selected, aircraft layers
+loop every live update
+  WS --> App : {ts, aircraft[]}
+  App -> M : aircraft
+  M -> D : aircraftFeatures(aircraft)
+  D --> M : GeoJSON
+  M -> M : GeoJSONSource "aircraft" updated
+end
+@enduml
