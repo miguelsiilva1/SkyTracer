@@ -71,6 +71,30 @@ function distanceKm(a: LiveAircraft, b: LiveAircraft): number {
 	return 12742 * Math.asin(Math.sqrt(h));
 }
 
+/** Rough place name under the aircraft (town or region), from OpenStreetMap's Nominatim. */
+const PLACE_EVERY_MS = 30_000; // Nominatim allows one request per second; one every 30 s is plenty
+function usePlaceBelow(lat?: number, lon?: number): string | null | undefined {
+	const [place, setPlace] = useState<string | null | undefined>(undefined); // undefined until the first answer
+	const at = useRef({ lat: 0, lon: 0, time: 0 });
+	useEffect(() => {
+		if (lat === undefined || lon === undefined) return;
+		const now = Date.now();
+		if (now - at.current.time < PLACE_EVERY_MS) return;
+		at.current = { lat, lon, time: now };
+		const lang = navigator.language || "en";
+		fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&accept-language=${encodeURIComponent(lang)}`)
+			.then((r) => (r.ok ? r.json() : null))
+			.then((j: { address?: Record<string, string>; error?: string } | null) => {
+				const a = j?.address;
+				if (!a) return setPlace(null);
+				const local = a.city ?? a.town ?? a.village ?? a.municipality ?? a.county ?? a.state;
+				setPlace([local, a.country].filter(Boolean).join(", ") || null);
+			})
+			.catch(() => {});
+	}, [lat, lon]);
+	return place;
+}
+
 interface Tracked {
 	entity: Cesium;
 	position: Cesium;
@@ -95,6 +119,7 @@ export default function View3D({ hex, aircraft, track, onClose }: View3DProps) {
 	const tracked = useRef(new Map<string, Tracked>());
 	const [state, setState] = useState<State>(CESIUM_ION_TOKEN ? "loading" : "view3d.noToken");
 	const selected = aircraft.find((a) => a.hex === hex);
+	const place = usePlaceBelow(selected?.lat, selected?.lon);
 
 	// viewer and Google Photorealistic 3D Tiles, once
 	useEffect(() => {
@@ -258,6 +283,19 @@ export default function View3D({ hex, aircraft, track, onClose }: View3DProps) {
 					<Text style={[s.meta, { color: c.textMuted }]}>
 						{selected ? `${altitude}   ${selected.speed_kt === null ? "—" : `${Math.round(selected.speed_kt)} kt`}` : t("view3d.lost")}
 					</Text>
+					{selected && (selected.origin_iata || selected.origin_icao || selected.dest_iata || selected.dest_icao) ? (
+						<Text style={[s.route, { color: c.text }]} numberOfLines={2}>
+							{`${selected.origin_iata ?? selected.origin_icao ?? "—"} → ${selected.dest_iata ?? selected.dest_icao ?? "—"}`}
+							<Text style={{ color: c.textMuted }}>
+								{selected.origin_name || selected.dest_name ? `   ${selected.origin_name ?? "—"} → ${selected.dest_name ?? "—"}` : ""}
+							</Text>
+						</Text>
+					) : null}
+					{selected && place !== undefined ? (
+						<Text style={[s.meta, { color: c.textMuted }]} numberOfLines={1}>
+							{t("view3d.over", { place: place ?? t("view3d.overSea") })}
+						</Text>
+					) : null}
 				</View>
 				<Pressable accessibilityRole="button" onPress={recentre} style={[s.button, { backgroundColor: c.surfaceSunk }]}>
 					<Text style={[s.buttonText, { color: c.text }]}>{t("view3d.follow")}</Text>
@@ -280,7 +318,7 @@ const styles = StyleSheet.create({
 		position: "absolute",
 		top: space[4],
 		left: space[4],
-		maxWidth: 440,
+		maxWidth: 520,
 		flexDirection: "row",
 		alignItems: "center",
 		gap: space[2],
@@ -291,6 +329,7 @@ const styles = StyleSheet.create({
 	},
 	title: { fontFamily: font.code, fontSize: size.lg, fontWeight: "700" },
 	meta: { fontFamily: font.code, fontSize: size.xs, marginTop: 2 },
+	route: { fontFamily: font.text, fontSize: size.xs, fontWeight: "700", marginTop: space[1] },
 	button: { paddingVertical: space[2], paddingHorizontal: space[3], borderRadius: radius.md },
 	buttonText: { fontFamily: font.text, fontSize: size.sm, fontWeight: "700" },
 	status: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" },
