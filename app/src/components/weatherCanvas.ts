@@ -5,7 +5,7 @@
  */
 import type { Map as MapLibre } from "maplibre-gl";
 import type { WeatherGrid } from "../types";
-import { colourOf, sample, windComponents, WX_FIELD, type WxQuantity } from "../weatherLayer";
+import { colourOf, sample, windComponents, WX_FIELD, WX_STOPS, type WxQuantity } from "../weatherLayer";
 
 export type Corners = [[number, number], [number, number], [number, number], [number, number]];
 
@@ -19,6 +19,22 @@ export const NOWHERE: Corners = [[0, 0.001], [0.001, 0.001], [0.001, 0], [0, 0]]
 
 const corners = (w: number, s: number, e: number, n: number): Corners => [[w, n], [e, n], [e, s], [w, s]];
 
+/** Colours of each quantity in 256 steps over its scale (RGBA), computed once instead of for every pixel. */
+const tables = new Map<WxQuantity, { min: number; span: number; rgba: Uint8ClampedArray }>();
+function tableOf(q: WxQuantity) {
+	let t = tables.get(q);
+	if (!t) {
+		const stops = WX_STOPS[q];
+		const min = stops[0]![0];
+		const span = stops[stops.length - 1]![0] - min;
+		const rgba = new Uint8ClampedArray(256 * 4);
+		for (let i = 0; i < 256; i++) rgba.set(colourOf(q, min + (span * i) / 255), i * 4);
+		t = { min, span, rgba };
+		tables.set(q, t);
+	}
+	return t;
+}
+
 /** The field of one quantity as an image (data URL) and its corners; values between grid points are interpolated. */
 export function paintField(g: WeatherGrid, q: WxQuantity): { url: string; coordinates: Corners } {
 	const values = g[WX_FIELD[q]];
@@ -30,6 +46,7 @@ export function paintField(g: WeatherGrid, q: WxQuantity): { url: string; coordi
 	ctx.canvas.width = width;
 	ctx.canvas.height = height;
 	const img = ctx.createImageData(width, height);
+	const { min, span, rgba } = tableOf(q);
 	const top = mercY(north);
 	const bottom = mercY(g.south);
 	for (let y = 0; y < height; y++) {
@@ -37,20 +54,22 @@ export function paintField(g: WeatherGrid, q: WxQuantity): { url: string; coordi
 		for (let x = 0; x < width; x++) {
 			const v = sample(g, values, g.west + ((x + 0.5) / width) * (east - g.west), lat);
 			if (v === null) continue;
-			const [r, gr, b, a] = colourOf(q, v);
+			const i = Math.max(0, Math.min(255, Math.round(((v - min) / span) * 255))) * 4;
 			const k = (y * width + x) * 4;
-			img.data[k] = r;
-			img.data[k + 1] = gr;
-			img.data[k + 2] = b;
-			img.data[k + 3] = a;
+			img.data[k] = rgba[i]!;
+			img.data[k + 1] = rgba[i + 1]!;
+			img.data[k + 2] = rgba[i + 2]!;
+			img.data[k + 3] = rgba[i + 3]!;
 		}
 	}
 	ctx.putImageData(img, 0, 0);
 	return { url: ctx.canvas.toDataURL(), coordinates: corners(g.west, g.south, east, north) };
 }
 
-const SPEED = 0.07; // pixels per frame for each knot
-const TRAIL_FADE = 0.92; // share of a trail kept from one frame to the next
+const SPEED = 0.14; // pixels per drawing for each knot (at FPS drawings a second)
+/** Drawings a second: enough for smooth trails, half the map repaints of following the screen. */
+const FPS = 30;
+const TRAIL_FADE = 0.85; // share of a trail kept from one drawing to the next
 const PIXELS_PER_PARTICLE = 700;
 const MAX_PARTICLES = 3500;
 
@@ -74,7 +93,10 @@ export class WindParticles {
 	private particles: Particle[] = [];
 	private frame = 0;
 	private drawing = false;
+	private drawnAt = 0;
 	colour = "#FFFFFF";
+	/** Called after each drawing, so the map copies the canvas and repaints only then. */
+	onFrame: (() => void) | null = null;
 
 	setGrid(g: WeatherGrid | null) {
 		this.grid = g;
@@ -104,18 +126,22 @@ export class WindParticles {
 		cancelAnimationFrame(this.frame);
 		this.frame = 0;
 		this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+		this.onFrame?.();
 	}
 
 	private spawn(p: Particle, anyAge = false): Particle {
 		p.x = Math.random() * this.canvas.width;
 		p.y = Math.random() * this.canvas.height;
-		p.life = 40 + Math.random() * 60;
+		p.life = 20 + Math.random() * 30; // drawings
 		p.age = anyAge ? Math.random() * p.life : 0;
 		return p;
 	}
 
-	private readonly step = () => {
+	private readonly step = (now: number) => {
 		this.frame = this.drawing ? requestAnimationFrame(this.step) : 0;
+		// at most FPS drawings a second: each one makes the whole map repaint
+		if (now - this.drawnAt < 1000 / FPS - 2) return;
+		this.drawnAt = now;
 		const { ctx, canvas, grid, wind, area } = this;
 		if (!grid || !wind || !area) return;
 		const [west, south, east, north] = area;
@@ -156,5 +182,6 @@ export class WindParticles {
 			p.y = y;
 		}
 		ctx.stroke();
+		this.onFrame?.();
 	};
 }
