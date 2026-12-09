@@ -186,6 +186,10 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 			viewport.current?.([b.getWest() - dx, Math.max(-90, b.getSouth() - dy), b.getEast() + dx, Math.min(90, b.getNorth() + dy)]);
 		};
 		m.on("load", report);
+		// on a phone the credits start folded behind their button, so they do not cover the map
+		m.on("load", () => {
+			if (m.getContainer().clientWidth < 768) m.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+		});
 		m.on("moveend", report);
 		m.on("movestart", () => particlesOn.current && particles.stop());
 		m.on("moveend", () => {

@@ -3,7 +3,7 @@
  * (through Cesium ion). The aircraft and the traffic around it are drawn as 3D models that move in
  * real time: each WebSocket position becomes a time sample, and the scene runs a few seconds behind
  * the clock, so the models glide between samples instead of jumping. The camera follows the
- * selected aircraft and can be orbited with the mouse or a finger.
+ * selected aircraft and can be orbited with the mouse or a finger; a tap on an aircraft opens its details.
  */
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -27,6 +27,8 @@ const NEARBY_MAX = 40;
 /** Barometric altitude to height above the WGS84 ellipsoid: the geoid lies about 55 m above it around Porto. */
 const GEOID_M = 55;
 const FT = 0.3048;
+/** A tap this close to an aircraft on the screen picks it: the models are small for a finger. */
+const PICK_PX = 32;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Cesium = any;
@@ -109,9 +111,13 @@ export interface View3DProps {
 	aircraft: LiveAircraft[];
 	track: TrackPoint[];
 	onClose: () => void;
+	/** An aircraft was tapped (its hex), or the empty scene (null). */
+	onPick?: (hex: string | null) => void;
+	/** Narrow screen: the title card spans the width, with its buttons under the text. */
+	compact?: boolean;
 }
 
-export default function View3D({ hex, aircraft, track, onClose }: View3DProps) {
+export default function View3D({ hex, aircraft, track, onClose, onPick, compact = false }: View3DProps) {
 	const { t } = useT();
 	const { c } = useTheme();
 	const container = useRef<HTMLDivElement | null>(null);
@@ -119,12 +125,15 @@ export default function View3D({ hex, aircraft, track, onClose }: View3DProps) {
 	const tracked = useRef(new Map<string, Tracked>());
 	const [state, setState] = useState<State>(CESIUM_ION_TOKEN ? "loading" : "view3d.noToken");
 	const selected = aircraft.find((a) => a.hex === hex);
+	const pick = useRef(onPick);
+	pick.current = onPick;
 	const place = usePlaceBelow(selected?.lat, selected?.lon);
 
 	// viewer and Google Photorealistic 3D Tiles, once
 	useEffect(() => {
 		if (!CESIUM_ION_TOKEN || !container.current) return;
 		let cancelled = false;
+		let handler: Cesium = null;
 		const map = tracked.current;
 		loadCesium()
 			.then(async (C) => {
@@ -153,12 +162,33 @@ export default function View3D({ hex, aircraft, track, onClose }: View3DProps) {
 				const tiles = await C.createGooglePhotorealistic3DTileset({ onlyUsingWithGoogleGeocoder: true });
 				if (cancelled) return;
 				v.scene.primitives.add(tiles);
+				// a tap picks the aircraft under it, or else the nearest one on the screen within PICK_PX
+				handler = new C.ScreenSpaceEventHandler(v.scene.canvas);
+				const toWindow = C.SceneTransforms.worldToWindowCoordinates ?? C.SceneTransforms.wgs84ToWindowCoordinates;
+				handler.setInputAction((e: { position: Cesium }) => {
+					const hit = v.scene.pick(e.position)?.id;
+					if (hit && map.has(hit.id)) return pick.current?.(hit.id);
+					let best: string | null = null;
+					let bestPx = PICK_PX;
+					for (const [h, tr] of map) {
+						const at = tr.entity.position?.getValue(v.clock.currentTime);
+						const px = at && toWindow(v.scene, at);
+						if (!px) continue;
+						const d = Math.hypot(px.x - e.position.x, px.y - e.position.y);
+						if (d < bestPx) {
+							bestPx = d;
+							best = h;
+						}
+					}
+					pick.current?.(best);
+				}, C.ScreenSpaceEventType.LEFT_CLICK);
 				setState("ready");
 			})
 			.catch(() => !cancelled && setState("view3d.error"));
 		return () => {
 			cancelled = true;
 			map.clear();
+			if (handler && !handler.isDestroyed()) handler.destroy();
 			if (viewer.current && !viewer.current.isDestroyed()) viewer.current.destroy();
 			viewer.current = null;
 		};
@@ -188,9 +218,14 @@ export default function View3D({ hex, aircraft, track, onClose }: View3DProps) {
 				const position = new C.SampledPositionProperty();
 				position.forwardExtrapolationType = C.ExtrapolationType.EXTRAPOLATE;
 				position.forwardExtrapolationDuration = 30;
+				// before its first sample (the scene runs DELAY_S behind) the aircraft waits at it, so the
+				// camera finds it at once instead of showing the whole globe for a few seconds
+				position.backwardExtrapolationType = C.ExtrapolationType.HOLD;
 				const orientation = new C.SampledProperty(C.Quaternion);
 				orientation.forwardExtrapolationType = C.ExtrapolationType.HOLD;
+				orientation.backwardExtrapolationType = C.ExtrapolationType.HOLD;
 				const entity = v.entities.add({
+					id: a.hex,
 					position,
 					orientation,
 					model: {
@@ -277,8 +312,8 @@ export default function View3D({ hex, aircraft, track, onClose }: View3DProps) {
 	return (
 		<View style={[StyleSheet.absoluteFill, { backgroundColor: "#0B1016" }]}>
 			<div ref={container} style={{ position: "absolute", inset: 0 }} />
-			<View style={[s.card, { backgroundColor: c.surface }, floating]}>
-				<View style={{ flex: 1 }}>
+			<View style={[s.card, compact && s.cardCompact, { backgroundColor: c.surface }, floating]}>
+				<View style={compact ? undefined : { flex: 1 }}>
 					<Text style={[s.title, { color: c.text }]}>{label}</Text>
 					<Text style={[s.meta, { color: c.textMuted }]}>
 						{selected ? `${altitude}   ${selected.speed_kt === null ? "—" : `${Math.round(selected.speed_kt)} kt`}` : t("view3d.lost")}
@@ -297,12 +332,14 @@ export default function View3D({ hex, aircraft, track, onClose }: View3DProps) {
 						</Text>
 					) : null}
 				</View>
-				<Pressable accessibilityRole="button" onPress={recentre} style={[s.button, { backgroundColor: c.surfaceSunk }]}>
-					<Text style={[s.buttonText, { color: c.text }]}>{t("view3d.follow")}</Text>
-				</Pressable>
-				<Pressable accessibilityRole="button" onPress={onClose} style={[s.button, { backgroundColor: c.blue }]}>
-					<Text style={[s.buttonText, { color: c.surface }]}>{t("view3d.close")}</Text>
-				</Pressable>
+				<View style={[s.buttons, compact && s.buttonsCompact]}>
+					<Pressable accessibilityRole="button" onPress={recentre} style={[s.button, compact && s.buttonCompact, { backgroundColor: c.surfaceSunk }]}>
+						<Text style={[s.buttonText, { color: c.text }]}>{t("view3d.follow")}</Text>
+					</Pressable>
+					<Pressable accessibilityRole="button" onPress={onClose} style={[s.button, compact && s.buttonCompact, { backgroundColor: c.blue }]}>
+						<Text style={[s.buttonText, { color: c.surface }]}>{t("view3d.close")}</Text>
+					</Pressable>
+				</View>
 			</View>
 			{state !== "ready" ? (
 				<View style={s.status} pointerEvents="none">
@@ -327,6 +364,20 @@ const styles = StyleSheet.create({
 		paddingRight: space[2],
 		borderRadius: radius.lg,
 	},
+	// narrow screens: across the width, text above and the buttons in a row under it
+	cardCompact: {
+		top: space[2],
+		left: space[2],
+		right: space[2],
+		maxWidth: undefined,
+		flexDirection: "column",
+		alignItems: "stretch",
+		paddingVertical: space[3],
+		paddingHorizontal: space[3],
+	},
+	buttons: { flexDirection: "row", gap: space[2] },
+	buttonsCompact: { marginTop: space[1] },
+	buttonCompact: { flex: 1, alignItems: "center" },
 	title: { fontFamily: font.code, fontSize: size.lg, fontWeight: "700" },
 	meta: { fontFamily: font.code, fontSize: size.xs, marginTop: 2 },
 	route: { fontFamily: font.text, fontSize: size.xs, fontWeight: "700", marginTop: space[1] },

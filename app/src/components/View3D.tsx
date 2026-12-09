@@ -12,6 +12,8 @@ export interface View3DProps {
 	aircraft: LiveAircraft[];
 	track: TrackPoint[];
 	onClose: () => void;
+	onPick?: (hex: string | null) => void;
+	compact?: boolean;
 }
 
 export default function View3D({ hex, onClose }: View3DProps) {
