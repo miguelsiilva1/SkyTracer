@@ -3,8 +3,8 @@ autonumber
 actor "Evaluator" as A
 participant "System" as S
 
-A -> S : getCoverage(altitudeBand)
+A -> S : showCoverage(altitudeBand)
 activate S
-S --> A : returns maximum range and mean RSSI per bearing
+S --> A : shows the cells heard coloured by mean RSSI, the range per bearing\nand the sectors with reduced range
 deactivate S
 @enduml
