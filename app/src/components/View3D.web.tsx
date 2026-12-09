@@ -297,7 +297,10 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 			}
 			if (time <= tr.last) continue;
 			tr.last = time;
-			const when = C.JulianDate.fromDate(new Date(time));
+			// a position older than the scene's clock (an aircraft heard rarely) is placed at the clock, so it
+			// is shown at once at its last known place rather than only extrapolated or not at all
+			const at = C.JulianDate.fromDate(new Date(time));
+			const when = C.JulianDate.lessThan(at, v.clock.currentTime) ? C.JulianDate.clone(v.clock.currentTime) : at;
 			const where = C.Cartesian3.fromDegrees(a.lon, a.lat, heightOf(a, a.extra?.alt_geom_ft));
 			tr.position.addSample(when, where);
 			// nose along the track, pitched by the climb or descent angle
