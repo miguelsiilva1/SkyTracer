@@ -1,7 +1,7 @@
 /**
  * Live map for the web (maplibre-gl). Aircraft are drawn as icons rotated by their track and
- * coloured by altitude (US06); the selected aircraft gets a ring and its track (US10). The base
- * map follows the day / night theme.
+ * coloured by altitude (US06); the selected aircraft gets a ring and its track (US10); the receiver
+ * coverage (US17) is drawn under them when it is shown. The base map follows the day / night theme.
  */
 import {
 	type GeoJSONSource,
@@ -16,7 +16,17 @@ import { useEffect, useRef, useState } from "react";
 import { MAP_CENTER, MAP_ZOOM } from "../config";
 import { mapStyles, type Palette, type ThemeName, tintMap } from "../theme";
 import { useTheme } from "../ThemeContext";
-import { AIRCRAFT_CREDIT, aircraftFeatures, baseMapTint, EMPTY, type LiveMapProps, overlayLayers, trackFeatures } from "./mapData";
+import {
+	AIRCRAFT_CREDIT,
+	aircraftFeatures,
+	baseMapTint,
+	coverageFeatures,
+	coverageLayers,
+	EMPTY,
+	type LiveMapProps,
+	overlayLayers,
+	trackFeatures,
+} from "./mapData";
 
 export type { LiveMapProps, MapFocus } from "./mapData";
 
@@ -60,12 +70,13 @@ function addOverlay(m: MapLibre, c: Palette, theme: ThemeName) {
 	if (tintMap[theme]) tintBaseMap(m, c);
 	if (!m.hasImage("plane")) m.addImage("plane", planeIcon(), { sdf: true });
 	if (!m.hasImage("plane-outline")) m.addImage("plane-outline", planeIcon(true), { sdf: true });
+	m.addSource("coverage", { type: "geojson", data: EMPTY });
 	m.addSource("track", { type: "geojson", data: EMPTY });
 	m.addSource("aircraft", { type: "geojson", data: EMPTY });
-	for (const layer of overlayLayers(c)) m.addLayer(layer);
+	for (const layer of [...coverageLayers(c), ...overlayLayers(c)]) m.addLayer(layer);
 }
 
-export default function LiveMap({ aircraft, selectedHex, track, focus, onViewport, onSelect }: LiveMapProps) {
+export default function LiveMap({ aircraft, selectedHex, track, coverage, focus, onViewport, onSelect }: LiveMapProps) {
 	const { name, c } = useTheme();
 	const container = useRef<HTMLDivElement>(null);
 	const map = useRef<MapLibre | null>(null);
@@ -134,6 +145,12 @@ export default function LiveMap({ aircraft, selectedHex, track, focus, onViewpor
 		const live = aircraft.find((a) => a.hex === selectedHex);
 		(m.getSource("track") as GeoJSONSource).setData(selectedHex ? trackFeatures(track, live) : EMPTY);
 	}, [overlay, aircraft, selectedHex, track]);
+
+	useEffect(() => {
+		const m = map.current;
+		if (!m || !overlay || !m.getSource("coverage")) return;
+		(m.getSource("coverage") as GeoJSONSource).setData(coverageFeatures(coverage));
+	}, [overlay, coverage]);
 
 	useEffect(() => {
 		const m = map.current;

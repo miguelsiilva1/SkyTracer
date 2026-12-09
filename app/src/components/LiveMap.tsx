@@ -1,7 +1,7 @@
 /**
  * Live map for Android and iOS (MapLibre Native), with the same base maps, layers and behaviour
  * as the web map: aircraft rotated by their track and coloured by altitude (US06), the selected
- * aircraft with a ring and its track (US10), and the theme tint of the base map.
+ * aircraft with a ring and its track (US10), the receiver coverage (US17) and the theme tint of the base map.
  */
 import { Camera, type CameraRef, GeoJSONSource, Images, Layer, type LayerProps, Map, type MapRef } from "@maplibre/maplibre-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -9,7 +9,17 @@ import { Linking, StyleSheet, Text, View } from "react-native";
 import { MAP_CENTER, MAP_ZOOM } from "../config";
 import { font, mapStyles, type Palette, size, space, type ThemeName, tintMap } from "../theme";
 import { useTheme } from "../ThemeContext";
-import { AIRCRAFT_CREDIT, aircraftFeatures, baseMapTint, EMPTY, type LiveMapProps, overlayLayers, trackFeatures } from "./mapData";
+import {
+	AIRCRAFT_CREDIT,
+	aircraftFeatures,
+	baseMapTint,
+	coverageFeatures,
+	coverageLayers,
+	EMPTY,
+	type LiveMapProps,
+	overlayLayers,
+	trackFeatures,
+} from "./mapData";
 
 export type { LiveMapProps, MapFocus } from "./mapData";
 
@@ -46,12 +56,14 @@ function useBaseMap(name: ThemeName, c: Palette): Style | null {
 	}, [raw, name, c]);
 }
 
-export default function LiveMap({ aircraft, selectedHex, track, focus, onViewport, onSelect }: LiveMapProps) {
+export default function LiveMap({ aircraft, selectedHex, track, coverage, focus, onViewport, onSelect }: LiveMapProps) {
 	const { name, c } = useTheme();
 	const style = useBaseMap(name, c);
 	const map = useRef<MapRef>(null);
 	const camera = useRef<CameraRef>(null);
 	const layers = useMemo(() => overlayLayers(c), [c]);
+	const coverageSpecs = useMemo(() => coverageLayers(c), [c]);
+	const coverageData = useMemo(() => coverageFeatures(coverage), [coverage]);
 	const live = aircraft.find((a) => a.hex === selectedHex);
 
 	useEffect(() => {
@@ -91,6 +103,11 @@ export default function LiveMap({ aircraft, selectedHex, track, focus, onViewpor
 			>
 				<Camera ref={camera} initialViewState={{ center: MAP_CENTER, zoom: MAP_ZOOM }} />
 				<Images images={IMAGES} />
+				<GeoJSONSource id="coverage" data={coverageData}>
+					{coverageSpecs.map((spec) => (
+						<Layer key={spec.id} {...(spec as LayerProps)} />
+					))}
+				</GeoJSONSource>
 				<GeoJSONSource id="track" data={selectedHex ? trackFeatures(track, live) : EMPTY}>
 					{layer("track")}
 				</GeoJSONSource>

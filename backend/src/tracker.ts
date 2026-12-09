@@ -14,6 +14,7 @@
 import type { WebSocket } from "ws";
 import { Collector, type LiveAircraft } from "./collector";
 import type { Config } from "./config";
+import { analyseCoverage, type CoverageCell } from "./coverage";
 import { type AircraftState, parseSnapshot } from "./dump1090";
 import { Enricher } from "./enrichment/enricher";
 import { ApiGate } from "./enrichment/http";
@@ -26,6 +27,7 @@ const LIVE_MAX_AGE_S = 60;
 const FETCH_TIMEOUT_MS = 5_000;
 const WS_MAX_BUFFERED_BYTES = 1_000_000; // a client this far behind is dropped
 const VIEW_REPLY_INTERVAL_MS = 1000;
+const COVERAGE_TTL_MS = 10 * 60_000; // the grid grows slowly: it is read again at most every 10 min
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
@@ -43,6 +45,7 @@ export class Tracker {
 	private readonly clients = new Map<WebSocket, View | null>();
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private running = false;
+	private coverageGrid: { at: number; rows: Promise<CoverageCell[]> } | null = null;
 
 	constructor(private readonly cfg: Config) {
 		this.db = new Supabase(this.cfg.supabaseUrl, this.cfg.supabaseKey);
@@ -295,6 +298,23 @@ export class Tracker {
 		return { from: new Date(from).toISOString(), until, positions, aircraft, routes };
 	}
 
+	/** The coverage grid (US17), read from Supabase at most once every COVERAGE_TTL_MS. */
+	private coverageCells(now: number): Promise<CoverageCell[]> {
+		if (!this.coverageGrid || now - this.coverageGrid.at > COVERAGE_TTL_MS) {
+			const rows = this.db.selectAll<CoverageCell>(
+				"coverage_cell",
+				"select=lat_idx,lon_idx,alt_band,samples,rssi_samples,rssi_sum,first_seen,last_seen&order=lat_idx,lon_idx,alt_band",
+				100_000,
+			);
+			this.coverageGrid = { at: now, rows };
+			// a failed read is retried on the next request
+			rows.catch(() => {
+				if (this.coverageGrid?.rows === rows) this.coverageGrid = null;
+			});
+		}
+		return this.coverageGrid.rows;
+	}
+
 	/** Answers the REST routes (the WebSocket route is handled by the server). */
 	async handle(request: Request): Promise<Response> {
 		const url = new URL(request.url);
@@ -324,6 +344,13 @@ export class Tracker {
 			const minutes = intParam(url, "minutes", 10, 1, 15);
 			if (minutes === null) return invalid("minutes must be an integer between 1 and 15");
 			return Response.json(await this.replay(from, minutes));
+		}
+
+		if (path === "/coverage") {
+			const raw = url.searchParams.get("band");
+			const band = raw === null ? null : intParam(url, "band", 0, 0, 4);
+			if (raw !== null && band === null) return invalid("band must be an integer between 0 and 4");
+			return Response.json(analyseCoverage(await this.coverageCells(now), band));
 		}
 
 		const match = path.match(/^\/aircraft\/([^/]+)(\/track)?$/);

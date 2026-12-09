@@ -18,6 +18,7 @@ import { LanguageProvider } from "./src/i18n";
 import { ThemeProvider, useTheme } from "./src/ThemeContext";
 import type { LiveAircraft, TrackPoint } from "./src/types";
 import { useLiveAircraft } from "./src/useLiveAircraft";
+import { type CoverageSettings, useCoverage } from "./src/useCoverage";
 import { useReceiverDown } from "./src/useReceiverDown";
 import { useReplay } from "./src/useReplay";
 
@@ -35,6 +36,8 @@ function Screen() {
 	const [sources, setSources] = useState<SourceFilter>("all");
 	const [filters, setFilters] = useState<Filters>(NO_FILTERS);
 	const [focus, setFocus] = useState<MapFocus | null>(null);
+	const [coverageSettings, setCoverageSettings] = useState<CoverageSettings>({ show: false, band: null });
+	const coverage = useCoverage(coverageSettings);
 	const { width } = useWindowDimensions();
 	const wide = width >= WIDE;
 	const replay = useReplay();
@@ -99,10 +102,12 @@ function Screen() {
 				onReplay={() => replay.start(Date.now() - 60 * 60_000)}
 				alertSettings={alerts.settings}
 				onAlertSettings={alerts.setSettings}
+				coverage={{ settings: coverageSettings, ...coverage }}
+				onCoverage={setCoverageSettings}
 			/>
 			<View style={styles.body}>
 				<View style={styles.map}>
-					<LiveMap aircraft={shown} selectedHex={selected} track={shownTrack} focus={focus} onViewport={setBbox} onSelect={setSelected} />
+					<LiveMap aircraft={shown} selectedHex={selected} track={shownTrack} coverage={coverage.data} focus={focus} onViewport={setBbox} onSelect={setSelected} />
 					{wide ? <Legend showSources={base.length > receiverCount} floating /> : null}
 					{!replay.active ? (
 						<AlertToasts

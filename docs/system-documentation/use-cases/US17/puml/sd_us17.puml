@@ -1,0 +1,36 @@
+@startuml
+autonumber
+actor "Evaluator" as U
+participant "TopBar /\nCoverageControls" as Bar
+participant "useCoverage" as H
+participant "api.ts" as Api
+participant "Tracker\nhandle()" as T
+participant "coverage.ts\nanalyseCoverage()" as C
+participant "Supabase" as DB
+participant "LiveMap" as M
+
+U -> Bar : shows the coverage map, chooses the altitude band
+Bar -> H : settings {show, band}
+H -> Api : fetchCoverage(band)
+Api -> T : GET /coverage?band=…
+activate T
+alt grid read more than 10 min ago
+  T -> DB : coverage_cell, page by page
+  DB --> T : cells (place, altitude band, positions, RSSI sum)
+end
+T -> C : analyseCoverage(cells, band)
+activate C
+C -> C : merge the bands of each place;\ndrop cells with fewer than 3 positions
+C -> C : per cell: distance and bearing from the receiver
+C -> C : per 5° sector: farthest cell, mean RSSI
+C -> C : reduced = no data or range < 0.6 × median
+C --> T : {sectors, cells, max and median range}
+deactivate C
+T --> Api : JSON
+deactivate T
+Api --> H : coverage
+H --> M : coverage
+M -> M : cells coloured by RSSI, range outline,\nreduced sectors shaded, receiver
+H --> Bar : coverage
+Bar --> U : range, reduced sectors, RSSI scale, period
+@enduml

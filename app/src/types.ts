@@ -117,3 +117,27 @@ export interface ReplayWindow {
 	aircraft: ReplayIdentity[];
 	routes: ReplayRoute[];
 }
+
+/** Range and mean signal strength of one sector around the receiver (US17). */
+export interface CoverageSector {
+	from_deg: number;
+	range_km: number | null;
+	samples: number;
+	rssi_dbfs: number | null;
+	reduced: boolean;
+}
+
+/** Receiver coverage (`GET /coverage`): sectors around the receiver and the grid cells it heard. */
+export interface Coverage {
+	receiver: { lat: number; lon: number; estimated: boolean };
+	band: number | null;
+	cell_deg: number;
+	sector_deg: number;
+	samples: number;
+	since: string | null;
+	until: string | null;
+	max_range_km: number | null;
+	median_range_km: number | null;
+	sectors: CoverageSector[];
+	cells: { lat: number; lon: number; samples: number; rssi_dbfs: number | null }[];
+}

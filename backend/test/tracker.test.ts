@@ -60,6 +60,10 @@ beforeEach(() => {
 			}
 			selects.push(url);
 			if (name === "position") return Response.json(positions);
+			if (name === "coverage_cell")
+				return Response.json([
+					{ lat_idx: 826, lon_idx: -172, alt_band: 4, samples: 12, rssi_samples: 12, rssi_sum: -240, first_seen: "2026-11-20T00:00:00Z", last_seen: "2026-12-08T00:00:00Z" },
+				]);
 			if (name === "aircraft" && url.searchParams.get("hex") === "eq.4d00f1")
 				return Response.json([{ hex: "4d00f1", registration: "LX-LBR", first_seen: "2026-11-24T10:00:00+00:00" }]);
 			return Response.json([]);
@@ -117,6 +121,18 @@ describe("Tracker", () => {
 		expect(q.searchParams.get("hex")).toBe("eq.4d00f1");
 		expect(q.searchParams.get("order")).toBe("ts");
 		expect((await get("/aircraft/4d00f1/track?minutes=5000")).status).toBe(422);
+	});
+
+	it("serves the coverage analysis, reading the grid once for a while", async () => {
+		const resp = await get("/coverage");
+		expect(resp.status).toBe(200);
+		const body: any = await resp.json();
+		expect(body.band).toBeNull();
+		expect(body.cells).toEqual([{ lat: 41.3, lon: -8.6, samples: 12, rssi_dbfs: -20 }]);
+		expect(body.max_range_km).toBeGreaterThan(5);
+		expect((await get("/coverage?band=4")).status).toBe(200);
+		expect(selects.filter((u) => u.pathname.endsWith("/coverage_cell"))).toHaveLength(1);
+		expect((await get("/coverage?band=7")).status).toBe(422);
 	});
 
 	it("serves a replay window with identification and routes", async () => {
