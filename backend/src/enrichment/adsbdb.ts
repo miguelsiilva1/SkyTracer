@@ -1,4 +1,6 @@
 /** adsbdb.com: aircraft data (by hex) and route (by callsign). Free, no key. */
+import type { Photo } from "./planespotters";
+import { httpsUrl } from "./wikipedia";
 
 export interface AircraftInfo {
 	registration: string | null;
@@ -47,6 +49,13 @@ export function parseAircraft(payload: unknown): AircraftInfo | null {
 		operator: str(a.registered_owner),
 		country: str(a.registered_owner_country_name),
 	};
+}
+
+/** The photo adsbdb links (from airport-data.com), used when planespotters has none. */
+export function parseAircraftPhoto(payload: unknown): Photo | null {
+	const a = response(payload, "aircraft");
+	const url = httpsUrl(a?.url_photo);
+	return url ? { photo_url: url, photo_credit: "airport-data.com", photo_link: url } : null;
 }
 
 export function parseRoute(payload: unknown): RouteInfo | null {

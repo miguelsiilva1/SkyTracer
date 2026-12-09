@@ -45,7 +45,15 @@ function network() {
 	};
 }
 
+const METARS = [
+	{ icaoId: "LPPR", obsTime: 1796806800, wdir: 240, wspd: 12, visib: "6+", rawOb: "METAR LPPR 090900Z 24012KT CAVOK 07/04 Q1031", lat: 41.235, lon: -8.684 },
+	{ icaoId: "GCLP", name: "Gran Canaria Arpt, GC, ES", obsTime: 1796806800, wdir: 20, wspd: 15, visib: "6+", rawOb: "METAR GCLP 090900Z 02015KT CAVOK 21/15 Q1019", lat: 27.93, lon: -15.39 },
+	{ icaoId: "ESSD", obsTime: 1796806800, wdir: 180, wspd: 5, visib: "6+", rawOb: "METAR ESSD 090900Z 18005KT 9999 OVC012 M02/M04 Q1002", lat: 60.42, lon: 15.52 },
+];
+let weatherDown: boolean;
+
 beforeEach(() => {
+	weatherDown = false;
 	rpcs = [];
 	selects = [];
 	positions = [];
@@ -53,8 +61,17 @@ beforeEach(() => {
 	fetchedUrls = mockFetch(async (url, init) => {
 		if (url.hostname === "ads-b.jcboliveira.xyz") return Response.json(receiver());
 		if (url.hostname === "opendata.adsb.fi") return Response.json(network());
-		if (url.hostname === "aviationweather.gov")
-			return Response.json([{ icaoId: "LPPR", obsTime: 1796806800, wdir: 240, wspd: 12, visib: "6+", rawOb: "METAR LPPR 090900Z 24012KT CAVOK 07/04 Q1031", lat: 41.235, lon: -8.684 }]);
+		if (url.hostname === "aviationweather.gov") {
+			if (weatherDown) return new Response(null, { status: 503 });
+			const ids = url.searchParams.get("ids")!.split(",");
+			return Response.json(METARS.filter((m) => ids.includes(m.icaoId)));
+		}
+		if (url.hostname === "en.wikipedia.org")
+			return Response.json({
+				type: "standard",
+				thumbnail: { source: "https://upload.wikimedia.test/a320.jpg" },
+				content_urls: { desktop: { page: "https://en.wikipedia.org/wiki/Airbus_A320_family" } },
+			});
 		if (url.hostname === "supabase.test") {
 			const name = url.pathname.replace("/rest/v1/", "");
 			if (name.startsWith("rpc/")) {
@@ -289,5 +306,74 @@ describe("Server", () => {
 		const other = await handle(new Request("https://api/health", { headers: { Origin: "https://evil.example" } }), t, cfg);
 		expect(other.headers.get("Access-Control-Allow-Origin")).toBeNull();
 		expect((await handle(new Request("https://api/health", { method: "POST" }), t, cfg)).status).toBe(405);
+	});
+});
+
+describe("Photos", () => {
+	it("gives aircraft without a photo of their own a photo of their type, apart from their own photo", async () => {
+		await tick(2);
+		const live = (await (await get("/aircraft/live")).json()) as any[];
+		const lh = live.find((a) => a.hex === "3c6589"); // network only, no photo by hex or registration
+		expect(lh).toMatchObject({ photo_url: null, type_photo: { url: "https://upload.wikimedia.test/a320.jpg", credit: "Wikipedia", link: "https://en.wikipedia.org/wiki/Airbus_A320_family" } });
+		const own = live.find((a) => a.hex === "4d00f1");
+		expect(own.photo_credit).toBe("Tomas Scheffer");
+		expect(own.type_photo).toBeNull();
+		expect(fetchedUrls.filter((u) => u.hostname === "en.wikipedia.org")).toHaveLength(1);
+		for (const u of fetchedUrls.filter((u) => u.hostname === "en.wikipedia.org")) expect(u.pathname).toBe("/api/rest_v1/page/summary/Airbus_A320_family");
+		const detail = (await (await get("/aircraft/3c6589")).json()) as any;
+		expect(detail.live.type_photo.credit).toBe("Wikipedia");
+		expect(rpcs.some((r) => r.fn === "save_aircraft_enrichment" && r.body.p.photo_url?.includes("wikimedia"))).toBe(false);
+	});
+});
+
+describe("Weather on demand", () => {
+	it("serves the METAR of any airports, cached for 10 minutes per station", async () => {
+		const resp = await get("/weather?ids=GCLP,essd,LPPR");
+		const body = (await resp.json()) as any[];
+		expect(body.map((m) => m.station)).toEqual(["GCLP", "ESSD", "LPPR"]);
+		expect(body[0].name).toBe("Gran Canaria Arpt, GC, ES"); // stations outside the region keep the provider's name
+		expect(body[2].name).toBe("Porto");
+		const reads = () => fetchedUrls.filter((u) => u.hostname === "aviationweather.gov");
+		expect(reads().map((u) => u.searchParams.get("ids"))).toEqual(["GCLP,ESSD,LPPR"]);
+
+		await get("/weather?ids=ESSD,GCLP");
+		expect(reads()).toHaveLength(1); // from the cache
+		expect(await (await get("/weather?ids=LEMD")).json()).toEqual([]); // no METAR: also cached
+		await get("/weather?ids=LEMD,GCLP");
+		expect(reads().map((u) => u.searchParams.get("ids"))).toEqual(["GCLP,ESSD,LPPR", "LEMD"]);
+	});
+
+	it("validates the airport codes", async () => {
+		for (const q of ["", "GCL", "GCLP,ESSD,LPPR,LPPT,LPFR", "GC1P", "GCLP;DROP", "GCLP,"]) expect((await get(`/weather?ids=${q}`)).status).toBe(422);
+		expect(fetchedUrls.filter((u) => u.hostname === "aviationweather.gov")).toHaveLength(0);
+	});
+
+	it("answers the last known METARs when the data API fails, and 502 when there are none", async () => {
+		await get("/weather?ids=GCLP");
+		weatherDown = true;
+		vi.spyOn(Date, "now").mockReturnValue(Date.now() + 11 * 60_000); // the cached one is outdated
+		expect(((await (await get("/weather?ids=GCLP")).json()) as any[]).map((m) => m.station)).toEqual(["GCLP"]);
+		expect((await get("/weather?ids=ESSD")).status).toBe(502);
+	});
+});
+
+describe("Network tracks", () => {
+	it("serves the in-memory trail of network-only aircraft when nothing is stored", async () => {
+		vi.restoreAllMocks();
+		let clock = Date.now() - 60_000;
+		mockFetch(async (url) => {
+			if (url.hostname === "opendata.adsb.fi")
+				return Response.json({ now: clock, ac: [{ hex: "3c6589", lat: 43 + (clock % 1e6) / 1e8, lon: -5.2, alt_baro: 37000, gs: 450, track: 30, seen: 0, seen_pos: 0 }] });
+			if (url.hostname === "supabase.test") return Response.json([]);
+			return new Response(null, { status: 404 });
+		});
+		const one = new Tracker({ ...cfg, networkUrls: cfg.networkUrls.slice(0, 1) });
+		for (let i = 0; i < 4; i++, clock += 16_000) await one.tick(clock);
+		const track = (await (await one.handle(new Request("https://api/aircraft/3c6589/track?minutes=30"))).json()) as any[];
+		expect(track).toHaveLength(4);
+		expect(Object.keys(track[0]).sort()).toEqual(["altitude_ft", "lat", "lon", "on_ground", "speed_kt", "track_deg", "ts"]);
+		expect(track[0]).toMatchObject({ altitude_ft: 37000, speed_kt: 450, track_deg: 30, on_ground: false });
+		expect(Date.parse(track[3].ts)).toBeGreaterThan(Date.parse(track[0].ts));
+		expect(await (await one.handle(new Request("https://api/aircraft/abcdef/track"))).json()).toEqual([]);
 	});
 });

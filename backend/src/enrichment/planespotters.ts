@@ -1,5 +1,5 @@
 /**
- * planespotters.net: photos by hex.
+ * planespotters.net: photos by hex or by registration.
  *
  * The API terms require showing the photographer's name and a link to the photo page, and a
  * User-Agent with contact details.

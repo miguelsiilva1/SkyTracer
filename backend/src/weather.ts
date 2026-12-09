@@ -1,7 +1,8 @@
 /**
  * Weather at the airports of the region (US11): the latest METAR of each one, from the aviationweather.gov
  * data API (public, no key). Airports issue a METAR every 30 minutes, so it is read every 10 minutes
- * and kept in memory; nothing is stored.
+ * and kept in memory; nothing is stored. Any other airport can be asked for on demand (the origin and
+ * destination of a flight); those METARs are kept in memory for 10 minutes per station.
  */
 
 /** Airports of the region, with the names shown (the data API spells some of them differently). */
@@ -12,7 +13,13 @@ export const METAR_STATIONS: Record<string, string> = {
 	LEVX: "Vigo",
 	LEST: "Santiago de Compostela",
 };
-export const METAR_URL = `https://aviationweather.gov/api/data/metar?ids=${Object.keys(METAR_STATIONS).join(",")}&format=json`;
+/** Data API request for some stations (ICAO codes already validated). */
+export const metarUrl = (ids: string[]) => `https://aviationweather.gov/api/data/metar?ids=${ids.join(",")}&format=json`;
+export const METAR_URL = metarUrl(Object.keys(METAR_STATIONS));
+export const STATION_ID = /^[A-Z]{4}$/;
+
+const STATION_TTL_MS = 10 * 60_000;
+const MAX_STATIONS = 500;
 
 const SM_TO_KM = 1.609344;
 
@@ -99,4 +106,40 @@ export function parseMetars(payload: unknown): Metar[] {
 		const m = r && typeof r === "object" ? parseOne(r as Raw) : null;
 		return m ? [m] : [];
 	});
+}
+
+/**
+ * Latest METAR per station, fresh for 10 minutes. A station without a METAR is cached too (as
+ * null), so it is not asked again meanwhile. At most MAX_STATIONS are kept: the oldest goes first.
+ */
+export class MetarCache {
+	private readonly entries = new Map<string, { at: number; metar: Metar | null }>();
+
+	/** Stations of `ids` with no entry, or an entry older than 10 minutes. */
+	missing(ids: string[], now: number): string[] {
+		return ids.filter((id) => {
+			const e = this.entries.get(id);
+			return !e || now - e.at >= STATION_TTL_MS;
+		});
+	}
+
+	/** Records the answer for `ids`: the METAR of each station, or null when there was none. */
+	put(ids: string[], metars: Metar[], now: number): void {
+		for (const id of ids) {
+			this.entries.delete(id);
+			this.entries.set(id, { at: now, metar: metars.find((m) => m.station === id) ?? null });
+		}
+		for (const id of this.entries.keys()) {
+			if (this.entries.size <= MAX_STATIONS) break;
+			this.entries.delete(id);
+		}
+	}
+
+	/** The METARs known for `ids` (even if no longer fresh), in that order. */
+	get(ids: string[]): Metar[] {
+		return ids.flatMap((id) => {
+			const m = this.entries.get(id)?.metar;
+			return m ? [m] : [];
+		});
+	}
 }

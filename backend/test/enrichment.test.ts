@@ -109,6 +109,7 @@ const live = (hex: string, callsign: string | null = null) => ({ hex, callsign }
 const OPTS = {
 	adsbdbUrl: "https://adsbdb.test/v0",
 	planespottersUrl: "https://ps.test/photos",
+	wikipediaUrl: "https://wiki.test",
 	aircraftTtlMs: 30 * 86_400_000,
 	routeTtlMs: 7 * 86_400_000,
 };
@@ -126,7 +127,7 @@ function apis(status = 200) {
 }
 
 function enricher(db: FakeDb) {
-	return new Enricher(db as unknown as Supabase, { adsbdb: new ApiGate("ua", 1000), planespotters: new ApiGate("ua", 1000) }, OPTS);
+	return new Enricher(db as unknown as Supabase, { adsbdb: new ApiGate("ua", 1000), planespotters: new ApiGate("ua", 1000), wikipedia: new ApiGate("ua", 1000) }, OPTS);
 }
 
 describe("Enricher", () => {
@@ -150,7 +151,7 @@ describe("Enricher", () => {
 	it("uses the database cache instead of the external APIs", async () => {
 		const seen = apis();
 		const db = new FakeDb();
-		db.aircraft = [{ hex: "4d00f1", registration: "LX-LBR", enrich_status: "ok", enriched_at: new Date(0).toISOString() }];
+		db.aircraft = [{ hex: "4d00f1", registration: "LX-LBR", photo_url: "https://t.test/p.jpg", enrich_status: "ok", enriched_at: new Date(0).toISOString() }];
 		db.routes = [{ callsign: "LGL32PR", status: "ok", fetched_at: new Date(0).toISOString() }];
 		const e = enricher(db);
 		await e.step([live("4d00f1", "LGL32PR")], 1000);
@@ -208,5 +209,111 @@ describe("Enricher", () => {
 		const seen = apis();
 		await enricher(new FakeDb()).step([], 0);
 		expect(seen).toEqual([]);
+	});
+});
+
+describe("Photo fallbacks", () => {
+	const noPhoto = { response: { aircraft: { ...adsbdbAircraft.response.aircraft, mode_s: "ABC123", registration: "D-AILI" } } };
+	const summary = {
+		type: "standard",
+		title: "Airbus A320neo family",
+		thumbnail: { source: "https://upload.wikimedia.test/a20n.jpg" },
+		content_urls: { desktop: { page: "https://en.wikipedia.org/wiki/Airbus_A320neo_family" } },
+	};
+
+	function photoApis(opts: { byReg?: boolean; wiki?: (url: URL) => Response } = {}) {
+		return mockFetch((url) => {
+			const p = url.pathname;
+			if (url.hostname === "wiki.test") return opts.wiki ? opts.wiki(url) : Response.json(summary);
+			if (p.endsWith("/aircraft/abc123")) return Response.json(noPhoto);
+			if (p.endsWith("/reg/D-AILI") && opts.byReg) return Response.json(planespottersPhotos);
+			if (p.includes("/hex/") || p.includes("/reg/")) return Response.json({ photos: [] });
+			return Response.json({ response: "unknown" }, { status: 404 });
+		});
+	}
+
+	it("searches planespotters by registration when there is no photo by hex", async () => {
+		const seen = photoApis({ byReg: true });
+		const db = new FakeDb();
+		const e = enricher(db);
+		await e.step([live("abc123")], 0);
+		expect(e.aircraft.get("abc123")?.photo_url).toBeNull();
+		await e.step([live("abc123")], 1000);
+		expect(seen.map((u) => u.pathname)).toContain("/photos/reg/D-AILI");
+		expect(e.aircraft.get("abc123")).toMatchObject({ registration: "D-AILI", photo_credit: "Tomas Scheffer" });
+		expect(db.calls.at(-1)).toMatchObject({ fn: "save_aircraft_enrichment", p: { hex: "abc123", photo_credit: "Tomas Scheffer" } });
+		await e.step([live("abc123")], 2000);
+		expect(seen.filter((u) => u.pathname.includes("/reg/"))).toHaveLength(1); // searched once
+	});
+
+	it("then uses the photo adsbdb links, crediting its source", async () => {
+		photoApis();
+		const e = enricher(new FakeDb());
+		await e.step([live("abc123")], 0);
+		await e.step([live("abc123")], 1000);
+		expect(e.aircraft.get("abc123")).toMatchObject({
+			photo_url: "https://image.airport-data.com/aircraft/001683360.jpg",
+			photo_credit: "airport-data.com",
+		});
+	});
+
+	it("never puts a malformed registration in a URL", async () => {
+		const seen = photoApis();
+		const e = enricher(new FakeDb());
+		const odd = { hex: "abcdef", callsign: null, registration: "X/../&a=1" };
+		await e.step([odd], 0);
+		await e.step([odd], 1000);
+		expect(seen.some((u) => u.pathname.includes("/reg/"))).toBe(false);
+	});
+
+	it("finds one photo per aircraft type on Wikipedia and keeps it apart from the aircraft", async () => {
+		const seen = photoApis();
+		const db = new FakeDb();
+		const e = enricher(db);
+		const a = { hex: "aaaaaa", callsign: null, icao_type: "A20N" };
+		const b = { hex: "bbbbbb", callsign: null, icao_type: "A20N" };
+		await e.step([], 0, [a, b]);
+		await e.step([], 1000, [a, b]);
+		const wiki = seen.filter((u) => u.hostname === "wiki.test");
+		expect(wiki.map((u) => u.pathname)).toEqual(["/api/rest_v1/page/summary/Airbus_A320neo_family"]);
+		expect(e.typePhoto("A20N")).toEqual({
+			url: "https://upload.wikimedia.test/a20n.jpg",
+			credit: "Wikipedia",
+			link: "https://en.wikipedia.org/wiki/Airbus_A320neo_family",
+		});
+		expect(e.aircraft.get("aaaaaa")?.photo_url).toBeNull();
+		expect(db.calls).toEqual([]); // network aircraft: nothing stored
+	});
+
+	it("searches unlisted types by name, accepting only articles about that manufacturer", async () => {
+		const page = (title: string) =>
+			Response.json({ query: { pages: [{ title, fullurl: `https://en.wikipedia.org/wiki/${title.replace(/ /g, "_")}`, thumbnail: { source: "https://upload.wikimedia.test/x.jpg" } }] } });
+		const seen = photoApis({ wiki: (url) => page(url.searchParams.get("gsrsearch")!.startsWith("PIPER") ? "Piper PA-28 Cherokee" : "Unrelated article") });
+		const e = enricher(new FakeDb());
+		const piper = { hex: "aaaaaa", callsign: null, icao_type: "P28A", type_name: "PIPER PA-28-181" };
+		const other = { hex: "bbbbbb", callsign: null, icao_type: "ZZ99", type_name: "SOMETHING X1" };
+		await e.step([], 0, [piper, other]);
+		await e.step([], 3000, [piper, other]);
+		await e.step([], 6000, [piper, other]);
+		expect(e.typePhoto("P28A")?.link).toBe("https://en.wikipedia.org/wiki/Piper_PA-28_Cherokee");
+		expect(e.typePhoto("ZZ99")).toBeNull(); // cached as not found
+		expect(seen.filter((u) => u.hostname === "wiki.test")).toHaveLength(2);
+		expect(seen.find((u) => u.hostname === "wiki.test")!.searchParams.get("gsrsearch")).toBe("PIPER PA-28-181 aircraft");
+	});
+
+	it("makes at most one Wikipedia request per step and retries temporary failures", async () => {
+		let status = 429;
+		const seen = photoApis({ wiki: () => (status === 200 ? Response.json(summary) : new Response(null, { status })) });
+		const e = enricher(new FakeDb());
+		const two = [
+			{ hex: "aaaaaa", callsign: null, icao_type: "A20N" },
+			{ hex: "bbbbbb", callsign: null, icao_type: "B738" },
+		];
+		await e.step([], 0, two);
+		expect(seen.filter((u) => u.hostname === "wiki.test")).toHaveLength(1);
+		expect(e.typePhoto("A20N")).toBeNull();
+		status = 200;
+		await e.step([], 5000, two);
+		expect(e.typePhoto("A20N")).not.toBeNull();
 	});
 });
