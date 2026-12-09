@@ -11,13 +11,38 @@ import type { FavouriteKind } from "../favourites";
 import { floating, font, type Palette, radius, size, space } from "../theme";
 import { type MessageKey, useT } from "../i18n";
 import { useTheme } from "../ThemeContext";
-import type { LiveAircraft } from "../types";
+import type { LiveAircraft, Metar } from "../types";
+import { CATEGORY_COLORS, isOutdated, NO_CATEGORY_COLOR, useRouteWeather, windText } from "../weather";
 
 const EMERGENCY = new Set(["7500", "7600", "7700"]);
 
 const num = (n: number | null, digits = 0) => (n === null ? "—" : n.toLocaleString("en-GB", { maximumFractionDigits: digits }));
 
 const ADSBFI = "https://adsb.fi";
+
+/** Current weather at one end of the route: category, wind, temperature and QNH, from its METAR. */
+function RouteMetar({ m, s }: { m?: Metar; s: ReturnType<typeof makeStyles> }) {
+	const { t } = useT();
+	if (!m) return <View style={s.wx} />;
+	const old = isOutdated(m);
+	const temp = m.temp_c === null ? "—" : `${Math.round(m.temp_c)}°C`;
+	return (
+		<View style={s.wx}>
+			<View style={s.wxHead}>
+				<Text style={s.wxStation}>{m.station}</Text>
+				<View style={[s.wxCat, { backgroundColor: m.category ? (CATEGORY_COLORS[m.category] ?? NO_CATEGORY_COLOR) : NO_CATEGORY_COLOR }]}>
+					<Text style={s.wxCatText}>{m.category ?? "—"}</Text>
+				</View>
+			</View>
+			<Text style={s.wxLine}>{windText(m, t("weather.calm"))}</Text>
+			<Text style={s.wxLine}>
+				{temp}
+				{m.qnh_hpa === null ? "" : `  Q${Math.round(m.qnh_hpa)}`}
+			</Text>
+			{old ? <Text style={[s.wxLine, { color: s.wxOld.color }]}>{t("panel.wxOld")}</Text> : null}
+		</View>
+	);
+}
 
 /** Renders a translated text whose `{network}` placeholder becomes the adsb.fi link. */
 function WithNetworkLink({ text, linkStyle }: { text: string; linkStyle: object }) {
@@ -48,6 +73,7 @@ export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFav
 	const { c } = useTheme();
 	const { t } = useT();
 	const s = useMemo(() => makeStyles(c), [c]);
+	const routeWx = useRouteWeather(a.origin_icao, a.dest_icao);
 	const emergency = a.squawk && EMERGENCY.has(a.squawk) ? t(`emergency.${a.squawk}` as MessageKey) : undefined;
 	const hasRoute = Boolean(a.origin_iata || a.origin_icao || a.dest_iata || a.dest_icao);
 	const edge = altitudeColor(a.altitude_ft, a.on_ground);
@@ -191,6 +217,12 @@ export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFav
 						) : (
 							<Text style={s.noRoute}>{t("panel.routeUnknown")}</Text>
 						)}
+						{routeWx.origin || routeWx.dest ? (
+							<View style={s.wxRow} accessibilityLabel={t("panel.routeWeather")}>
+								<RouteMetar m={routeWx.origin} s={s} />
+								<RouteMetar m={routeWx.dest} s={s} />
+							</View>
+						) : null}
 
 						<View style={s.grid}>
 							<Box i={0} label={t("panel.altitude")} value={a.on_ground ? t("panel.onGround") : num(a.altitude_ft)} unit="ft" tint={edge} />
@@ -307,6 +339,14 @@ const makeStyles = (c: Palette) =>
 		leg: { width: 56, height: 40, justifyContent: "center" },
 		legLine: { height: 2, backgroundColor: c.magenta },
 		legDot: { position: "absolute", right: 0, width: 8, height: 8, borderRadius: 4, backgroundColor: c.magenta },
+		wxRow: { flexDirection: "row", gap: space[2], marginHorizontal: space[3], marginTop: -space[2], marginBottom: space[3] },
+		wx: { flex: 1, gap: 2, padding: space[2], borderRadius: radius.md, backgroundColor: c.surfaceSunk },
+		wxHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 2 },
+		wxStation: { fontFamily: font.code, fontSize: size.sm, fontWeight: "700", color: c.text },
+		wxCat: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: radius.sm },
+		wxCatText: { fontFamily: font.text, fontSize: size.xs, fontWeight: "700", color: "#FFFFFF" },
+		wxLine: { fontFamily: font.code, fontSize: size.xs, color: c.textMuted },
+		wxOld: { color: c.warning },
 		noRoute: {
 			fontFamily: font.text,
 			fontSize: size.sm,
