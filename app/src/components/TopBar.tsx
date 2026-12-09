@@ -1,6 +1,6 @@
 /**
  * Application bar across the top of the screen: title and connection state, search, and menus
- * (filters, favourites, coverage, settings) that open under it; replay starts from the bar. On narrow screens
+ * (filters, favourites, coverage, weather, settings) that open under it; replay starts from the bar. On narrow screens
  * the search goes to a second row and the menus are grouped in a single one.
  */
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -11,13 +11,15 @@ import { floating, font, type Palette, radius, size, space, type ThemeName } fro
 import { useTheme } from "../ThemeContext";
 import type { ConnectionStatus, LiveAircraft } from "../types";
 import type { Favourites } from "../favourites";
-import type { Coverage } from "../types";
+import type { Coverage, WeatherGrid } from "../types";
+import type { WxSettings } from "../weatherLayer";
 import type { CoverageSettings } from "../useCoverage";
 import { CoverageControls } from "./Coverage";
 import { FavouriteControls } from "./Favourites";
 import Legend from "./Legend";
 import { activeFilters, FilterControls, Row, SearchBox } from "./SearchFilters";
 import Segmented from "./Segmented";
+import { WxControls } from "./WeatherLayer";
 
 const utc = (d: Date) => d.toISOString().slice(11, 19);
 const THEMES: ThemeName[] = ["light", "dark", "standard"];
@@ -30,7 +32,7 @@ const LANGUAGES: { value: Language; label: string }[] = [
 const hovered = (state: object) => (state as { hovered?: boolean }).hovered === true;
 
 export type SourceFilter = "all" | "receiver";
-type Menu = "filters" | "favourites" | "coverage" | "settings" | "all";
+type Menu = "filters" | "favourites" | "coverage" | "weather" | "settings" | "all";
 
 interface TopBarProps {
 	receiverCount: number;
@@ -51,6 +53,8 @@ interface TopBarProps {
 	favourites: Favourites;
 	coverage: { settings: CoverageSettings; data: Coverage | null; loading: boolean; error: boolean };
 	onCoverage: (s: CoverageSettings) => void;
+	wx: { settings: WxSettings; grid: WeatherGrid | null; loading: boolean; error: boolean };
+	onWx: (s: WxSettings) => void;
 }
 
 export default function TopBar(p: TopBarProps) {
@@ -116,6 +120,7 @@ export default function TopBar(p: TopBarProps) {
 		/>
 	);
 	const coverage = <CoverageControls {...p.coverage} onChange={p.onCoverage} />;
+	const weather = <WxControls {...p.wx} onChange={p.onWx} />;
 	const settings = (
 		<View style={s.settings}>
 			<Row label={t("theme.label")}>
@@ -194,6 +199,7 @@ export default function TopBar(p: TopBarProps) {
 				{section("filters", t("section.filters"), filters, true)}
 				{section("favourites", t("section.favourites"), favourites)}
 				{section("coverage", t("section.coverage"), coverage)}
+				{section("weather", t("section.weather"), weather)}
 				{section("legend", t("section.legend"), <Legend showSources={hasNetwork} />)}
 				{section("settings", t("section.settings"), settings)}
 			</>
@@ -201,6 +207,7 @@ export default function TopBar(p: TopBarProps) {
 	else if (menu === "filters") dropdown = filters;
 	else if (menu === "favourites") dropdown = favourites;
 	else if (menu === "coverage") dropdown = coverage;
+	else if (menu === "weather") dropdown = weather;
 	else if (menu === "settings") dropdown = settings;
 
 	return (
@@ -223,6 +230,7 @@ export default function TopBar(p: TopBarProps) {
 							{menuButton("filters", t("section.filters"), nFilters)}
 							{menuButton("favourites", t("section.favourites"), p.favourites.entries.length)}
 							{menuButton("coverage", t("section.coverage"), p.coverage.settings.show ? 1 : 0)}
+							{menuButton("weather", t("section.weather"), p.wx.settings.layer !== "off" ? 1 : 0)}
 						</View>
 						{replayButton}
 						{menuButton("settings", t("section.settings"))}

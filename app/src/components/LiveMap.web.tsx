@@ -1,10 +1,14 @@
 /**
  * Live map for the web (maplibre-gl). Aircraft are drawn as icons rotated by their track and
  * coloured by altitude (US06); the selected aircraft gets a ring and its track (US10); the receiver
- * coverage (US17) is drawn under them when it is shown. The base map follows the day / night theme.
+ * coverage (US17) is drawn under them when it is shown, and so is the weather layer: a colour field
+ * and wind particles. The base map follows the day / night theme.
  */
 import {
+	type CanvasSource,
 	type GeoJSONSource,
+	type ImageSource,
+	type LayerSpecification,
 	Map as MapLibre,
 	type MapLayerMouseEvent,
 	type MapMouseEvent,
@@ -16,6 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { MAP_CENTER, MAP_ZOOM } from "../config";
 import { mapStyles, type Palette, type ThemeName, tintMap } from "../theme";
 import { useTheme } from "../ThemeContext";
+import { FIELD_OPACITY } from "../weatherLayer";
 import {
 	AIRCRAFT_CREDIT,
 	aircraftFeatures,
@@ -30,6 +35,7 @@ import {
 	weatherFeatures,
 	weatherLayers,
 } from "./mapData";
+import { BLANK, NOWHERE, paintField, WindParticles } from "./weatherCanvas";
 
 export type { LiveMapProps, MapFocus } from "./mapData";
 
@@ -102,22 +108,30 @@ function tintBaseMap(m: MapLibre, c: Palette) {
 	for (const t of baseMapTint(m.getStyle().layers, c)) m.setPaintProperty(t.id, t.property, t.value);
 }
 
+/** Colour field and wind particles of the weather layer, between the coverage and the airport stations. */
+const wxLayers: LayerSpecification[] = [
+	{ id: "wx-field", type: "raster", source: "wx-field", layout: { visibility: "none" }, paint: { "raster-opacity": FIELD_OPACITY, "raster-fade-duration": 0 } },
+	{ id: "wx-particles", type: "raster", source: "wx-particles", layout: { visibility: "none" }, paint: { "raster-opacity": 0.9, "raster-fade-duration": 0 } },
+];
+
 /** Icon, sources and layers on top of the base map; added again after every style change. */
-function addOverlay(m: MapLibre, c: Palette, theme: ThemeName) {
+function addOverlay(m: MapLibre, c: Palette, theme: ThemeName, particles: HTMLCanvasElement) {
 	if (tintMap[theme]) tintBaseMap(m, c);
 	if (!m.hasImage("plane")) m.addImage("plane", planeIcon(), { sdf: true });
 	if (!m.hasImage("plane-outline")) m.addImage("plane-outline", planeIcon(true), { sdf: true });
 	if (!m.hasImage("chip")) m.addImage("chip", chipImage(), CHIP_OPTIONS);
 	if (!m.hasImage("wind")) m.addImage("wind", windIcon(), { sdf: true, pixelRatio: 2 });
 	m.addSource("coverage", { type: "geojson", data: EMPTY });
+	m.addSource("wx-field", { type: "image", url: BLANK, coordinates: NOWHERE });
+	m.addSource("wx-particles", { type: "canvas", canvas: particles, coordinates: NOWHERE, animate: true });
 	m.addSource("weather", { type: "geojson", data: EMPTY });
 	m.addSource("route", { type: "geojson", data: EMPTY });
 	m.addSource("track", { type: "geojson", data: EMPTY });
 	m.addSource("aircraft", { type: "geojson", data: EMPTY });
-	for (const layer of [...coverageLayers(c), ...weatherLayers(c), ...overlayLayers(c)]) m.addLayer(layer);
+	for (const layer of [...coverageLayers(c), ...wxLayers, ...weatherLayers(c), ...overlayLayers(c)]) m.addLayer(layer);
 }
 
-export default function LiveMap({ aircraft, selectedHex, track, coverage, weather, onSelectStation, focus, onViewport, onSelect }: LiveMapProps) {
+export default function LiveMap({ aircraft, selectedHex, track, coverage, weather, wx, onSelectStation, focus, onViewport, onSelect }: LiveMapProps) {
 	const { name, c } = useTheme();
 	const container = useRef<HTMLDivElement>(null);
 	const map = useRef<MapLibre | null>(null);
@@ -130,6 +144,9 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 	const viewport = useRef(onViewport);
 	viewport.current = onViewport;
 	const styleName = useRef(name);
+	const [particles] = useState(() => new WindParticles());
+	// the particles are drawn while the map is still, and placed again over the area shown after it moves
+	const particlesOn = useRef(false);
 	// incremented each time the overlay is (re)created, so the data is applied again
 	const [overlay, setOverlay] = useState(0);
 
@@ -147,7 +164,7 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 		});
 		m.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
 		m.on("style.load", () => {
-			addOverlay(m, palette.current, styleName.current);
+			addOverlay(m, palette.current, styleName.current, particles.canvas);
 			setOverlay((n) => n + 1);
 		});
 		const stations = ["weather-station", "weather-label"];
@@ -169,12 +186,26 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 			viewport.current?.([b.getWest() - dx, Math.max(-90, b.getSouth() - dy), b.getEast() + dx, Math.min(90, b.getNorth() + dy)]);
 		};
 		m.on("load", report);
+		// on a phone the credits start folded behind their button, so they do not cover the map
+		m.on("load", () => {
+			if (m.getContainer().clientWidth < 768) m.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+		});
 		m.on("moveend", report);
+		m.on("movestart", () => particlesOn.current && particles.stop());
+		m.on("moveend", () => {
+			const src = m.getSource("wx-particles") as CanvasSource | undefined;
+			if (!particlesOn.current || !src) return;
+			src.setCoordinates(particles.fit(m));
+			particles.start();
+		});
 		m.on("mouseenter", pickable, () => (m.getCanvas().style.cursor = "pointer"));
 		m.on("mouseleave", pickable, () => (m.getCanvas().style.cursor = ""));
 		map.current = m;
-		return () => m.remove();
-	}, []);
+		return () => {
+			particles.stop();
+			m.remove();
+		};
+	}, [particles]);
 
 	useEffect(() => {
 		const m = map.current;
@@ -198,6 +229,36 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 		if (!m || !overlay || !m.getSource("weather")) return;
 		(m.getSource("weather") as GeoJSONSource).setData(weatherFeatures(weather));
 	}, [overlay, weather]);
+
+	const wxGrid = wx?.grid ?? null;
+	const wxLayer = wx?.settings.layer ?? "off";
+	const wxParticles = wx?.settings.particles ?? false;
+	useEffect(() => {
+		const m = map.current;
+		if (!m || !overlay || !m.getSource("wx-field")) return;
+		const show = wxGrid !== null && wxLayer !== "off";
+		if (show) (m.getSource("wx-field") as ImageSource).updateImage(paintField(wxGrid, wxLayer));
+		m.setLayoutProperty("wx-field", "visibility", show ? "visible" : "none");
+	}, [overlay, wxGrid, wxLayer]);
+
+	useEffect(() => {
+		const m = map.current;
+		const src = m?.getSource("wx-particles") as CanvasSource | undefined;
+		if (!m || !overlay || !src) return;
+		const on = wxGrid !== null && wxLayer !== "off" && wxParticles;
+		particlesOn.current = on;
+		particles.colour = name === "dark" ? "rgba(255, 255, 255, 0.9)" : "rgba(28, 39, 49, 0.8)";
+		particles.setGrid(wxGrid);
+		m.setLayoutProperty("wx-particles", "visibility", on ? "visible" : "none");
+		if (on) {
+			src.setCoordinates(particles.fit(m));
+			src.play();
+			particles.start();
+		} else {
+			particles.stop();
+			src.pause();
+		}
+	}, [overlay, wxGrid, wxLayer, wxParticles, name, particles]);
 
 	useEffect(() => {
 		const m = map.current;

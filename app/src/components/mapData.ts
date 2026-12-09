@@ -1,14 +1,15 @@
 /**
  * Map data shared by the web map (maplibre-gl) and the native one (MapLibre Native): the props,
- * the GeoJSON of the aircraft, of the selected track and of the receiver coverage, and the theme
- * tint of the base map.
+ * the GeoJSON of the aircraft, of the selected track, of the receiver coverage and of the weather
+ * layer, and the theme tint of the base map.
  */
 import type { Feature, FeatureCollection } from "geojson";
 import type { LayerSpecification } from "maplibre-gl";
 import { altitudeColor } from "../altitude";
 import type { Palette } from "../theme";
-import type { Coverage, LiveAircraft, Metar, TrackPoint } from "../types";
+import type { Coverage, LiveAircraft, Metar, TrackPoint, WeatherGrid } from "../types";
 import { CATEGORY_COLORS, NO_CATEGORY_COLOR, windText } from "../weather";
+import { colourOf, FIELD_OPACITY, sample, WX_FIELD, type WxQuantity, type WxSettings } from "../weatherLayer";
 
 /** Where to centre the map; a new `key` moves it again to the same place. */
 export interface MapFocus {
@@ -24,6 +25,8 @@ export interface LiveMapProps {
 	coverage?: Coverage | null;
 	weather?: Metar[];
 	onSelectStation?: (station: string) => void;
+	/** Weather layer: the grid over the area shown and what to draw of it. */
+	wx?: { grid: WeatherGrid | null; settings: WxSettings };
 	focus?: MapFocus | null;
 	/** Area shown, with a margin around it: [west, south, east, north]. */
 	onViewport?: (bbox: [number, number, number, number]) => void;
@@ -414,3 +417,70 @@ export function overlayLayers(c: Palette): LayerSpecification[] {
 	];
 }
 
+
+/** Cells of the native weather field per grid step: the grid is refined this many times. */
+const FIELD_REFINE = 3;
+
+/**
+ * Weather field for the native map, which has no image drawing: small cells around points between
+ * the grid points, each filled with the colour of its interpolated value.
+ */
+export function wxFieldFeatures(g: WeatherGrid | null, q: WxQuantity | null): FeatureCollection {
+	if (!g || !q) return EMPTY;
+	const values = g[WX_FIELD[q]];
+	const d = g.step / FIELD_REFINE;
+	const features: Feature[] = [];
+	for (let j = 0; j <= (g.ny - 1) * FIELD_REFINE; j++)
+		for (let i = 0; i <= (g.nx - 1) * FIELD_REFINE; i++) {
+			const lon = g.west + i * d;
+			const lat = g.south + j * d;
+			const v = sample(g, values, lon, lat);
+			if (v === null) continue;
+			const [r, gr, b, a] = colourOf(q, v);
+			if (a < 8) continue;
+			const [w, s, e, n] = [lon - d / 2, lat - d / 2, lon + d / 2, lat + d / 2];
+			features.push({
+				type: "Feature",
+				geometry: { type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] },
+				properties: { color: `rgb(${Math.round(r)}, ${Math.round(gr)}, ${Math.round(b)})`, opacity: (a / 255) * FIELD_OPACITY },
+			});
+		}
+	return { type: "FeatureCollection", features };
+}
+
+/** Wind arrows at the grid points for the native map (the web map animates particles instead). */
+export function wxArrowFeatures(g: WeatherGrid | null): FeatureCollection {
+	if (!g) return EMPTY;
+	const features: Feature[] = [];
+	g.wind_kt.forEach((kt, k) => {
+		const from = g.wind_dir_deg[k];
+		if (kt === null || from === null || from === undefined || kt < 1) return;
+		features.push({
+			type: "Feature",
+			geometry: { type: "Point", coordinates: [g.west + (k % g.nx) * g.step, g.south + Math.floor(k / g.nx) * g.step] },
+			properties: { to: (from + 180) % 360, kt },
+		});
+	});
+	return { type: "FeatureCollection", features };
+}
+
+/** Layers of the native weather field ("wx-field" source) and wind arrows ("wx-wind" source). */
+export function wxNativeLayers(c: Palette): LayerSpecification[] {
+	return [
+		{ id: "wx-field", type: "fill", source: "wx-field", paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"], "fill-antialias": false } },
+		{
+			id: "wx-wind",
+			type: "symbol",
+			source: "wx-wind",
+			layout: {
+				"icon-image": "wind",
+				"icon-size": ["interpolate", ["linear"], ["get", "kt"], 0, 0.45, 30, 0.9],
+				"icon-rotate": ["get", "to"],
+				"icon-rotation-alignment": "map",
+				"icon-allow-overlap": true,
+				"icon-ignore-placement": true,
+			},
+			paint: { "icon-color": c.text, "icon-opacity": 0.75 },
+		},
+	];
+}

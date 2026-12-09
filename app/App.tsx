@@ -23,6 +23,8 @@ import { type CoverageSettings, useCoverage } from "./src/useCoverage";
 import { useReceiverDown } from "./src/useReceiverDown";
 import WeatherCard from "./src/components/WeatherCard";
 import { useWeather } from "./src/weather";
+import { useWeatherGrid, type WxSettings } from "./src/weatherLayer";
+import { WxScale } from "./src/components/WeatherLayer";
 import { useReplay } from "./src/useReplay";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap";
@@ -46,9 +48,12 @@ function Screen() {
 		setView3d(null);
 		if (Platform.OS === "web" && window.location.search) window.history.replaceState(null, "", window.location.pathname);
 	}, []);
-	// the aircraft in the 3D view is also the selected one, so its track is loaded
+	// the aircraft in the 3D view is also the selected one, so its track is loaded; its details stay
+	// closed, so the scene is not covered, until an aircraft is tapped in it
+	const [info3d, setInfo3d] = useState<string | null>(null);
 	useEffect(() => {
 		if (view3d) setSelected(view3d);
+		setInfo3d(null);
 	}, [view3d]);
 	const [sources, setSources] = useState<SourceFilter>("all");
 	const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -56,6 +61,8 @@ function Screen() {
 	const [coverageSettings, setCoverageSettings] = useState<CoverageSettings>({ show: false, band: null });
 	const coverage = useCoverage(coverageSettings);
 	const weather = useWeather();
+	const [wxSettings, setWxSettings] = useState<WxSettings>({ layer: "off", particles: true });
+	const wx = useWeatherGrid(wxSettings.layer, bbox);
 	const [station, setStation] = useState<string | null>(null);
 	const metar = weather.find((m) => m.station === station);
 	const { width } = useWindowDimensions();
@@ -73,6 +80,8 @@ function Screen() {
 	const receiverCount = base.filter((a) => a.source === "receiver").length;
 	const live = Boolean(current) && !replay.active;
 	const shownTrack = replay.active && selected ? replay.trackOf(selected) : track;
+	const in3d = Boolean(view3d) && !replay.active;
+	const info = in3d ? aircraft.find((a) => a.hex === info3d) : undefined;
 
 	// track of the selected aircraft (US10), refreshed while it stays selected; receiver positions
 	// come from the database, network-only aircraft from the backend's recent trail
@@ -134,6 +143,8 @@ function Screen() {
 				favourites={favourites}
 				coverage={{ settings: coverageSettings, ...coverage }}
 				onCoverage={setCoverageSettings}
+				wx={{ settings: wxSettings, ...wx }}
+				onWx={setWxSettings}
 			/>
 			<View style={styles.body}>
 				<View style={styles.map}>
@@ -143,11 +154,13 @@ function Screen() {
 						track={shownTrack}
 						coverage={coverage.data}
 						weather={weather}
+						wx={{ grid: wx.grid, settings: wxSettings }}
 						onSelectStation={openStation}
 						focus={focus}
 						onViewport={setBbox}
 						onSelect={select}
 					/>
+					{wxSettings.layer !== "off" && wx.grid && !replay.active ? <WxScale quantity={wxSettings.layer} floating /> : null}
 					{wide && !current && !metar ? <Legend showSources={base.length > receiverCount} floating /> : null}
 					{current && wide ? (
 						<View style={styles.side}>
@@ -193,11 +206,40 @@ function Screen() {
 					) : null}
 				</View>
 
-				{view3d && !replay.active ? <View3D hex={view3d} aircraft={aircraft} track={selected === view3d ? track : []} onClose={closeView3d} /> : null}
+				{view3d && !replay.active ? (
+					<View3D hex={view3d} aircraft={aircraft} track={selected === view3d ? track : []} onClose={closeView3d} onPick={setInfo3d} compact={!wide} />
+				) : null}
+				{info && wide ? (
+					<View style={[styles.side, styles.side3d]}>
+						<AircraftPanel
+							aircraft={info}
+							onClose={() => setInfo3d(null)}
+							isFavourite={favourites.isSaved}
+							onFavourite={favourites.toggle}
+							onView3d={info.hex === view3d ? undefined : open3d && (() => open3d(info.hex))}
+						/>
+					</View>
+				) : null}
+				{info && !wide ? (
+					<AircraftSheet key={info.hex} onClose={() => setInfo3d(null)}>
+						{(close, onScroll, scrollable) => (
+							<AircraftPanel
+								aircraft={info}
+								onClose={close}
+								isFavourite={favourites.isSaved}
+								onFavourite={favourites.toggle}
+								onView3d={info.hex === view3d ? undefined : open3d && (() => open3d(info.hex))}
+								sheet
+								onScroll={onScroll}
+								scrollable={scrollable}
+							/>
+						)}
+					</AircraftSheet>
+				) : null}
 				{metar && !wide ? (
 					<AircraftSheet onClose={() => setStation(null)}>{() => <WeatherCard metar={metar} onClose={() => setStation(null)} sheet />}</AircraftSheet>
 				) : null}
-				{current && !wide ? (
+				{current && !wide && !in3d ? (
 					<AircraftSheet onClose={() => setSelected(null)}>
 						{(close, onScroll, scrollable) => (
 							<AircraftPanel
@@ -244,4 +286,6 @@ const styles = StyleSheet.create({
 	// the aircraft card floats over the left of the map, where the legend is when nothing is selected
 	side: { position: "absolute", top: 16, left: 16, bottom: 16, width: 380 },
 	sideShort: { bottom: undefined, maxHeight: "90%" },
+	// over the 3D view, under its title card
+	side3d: { top: 150 },
 });

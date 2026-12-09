@@ -169,3 +169,21 @@ export interface Metar {
 	qnh_hpa: number | null;
 	category: string | null;
 }
+
+/**
+ * Weather over the area shown (`GET /weather/grid`): a regular grid with `step` degrees between points,
+ * values in rows from south to north (index = row × nx + column); null where there is no value.
+ */
+export interface WeatherGrid {
+	step: number;
+	west: number;
+	south: number;
+	nx: number;
+	ny: number;
+	time: string | null;
+	temp_c: (number | null)[];
+	humidity_pct: (number | null)[];
+	precip_mmh: (number | null)[];
+	wind_kt: (number | null)[];
+	wind_dir_deg: (number | null)[]; // where the wind blows from
+}
