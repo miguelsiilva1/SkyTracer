@@ -19,6 +19,8 @@ import {
 	type LiveMapProps,
 	overlayLayers,
 	trackFeatures,
+	weatherFeatures,
+	weatherLayers,
 } from "./mapData";
 
 export type { LiveMapProps, MapFocus } from "./mapData";
@@ -26,6 +28,9 @@ export type { LiveMapProps, MapFocus } from "./mapData";
 const IMAGES = {
 	plane: { source: require("../../assets/map/plane.png"), sdf: true },
 	"plane-outline": { source: require("../../assets/map/plane-outline.png"), sdf: true },
+	// stretched around the label text; only the middle stretches, so the corners stay round
+	wind: { source: require("../../assets/map/wind.png"), sdf: true },
+	chip: { source: require("../../assets/map/chip.png"), sdf: true, stretchX: [[4, 12]], stretchY: [[4, 12]], content: [4, 4, 12, 12] },
 };
 
 type Style = { layers: { id: string; type: string; paint?: Record<string, unknown> }[] } & Record<string, unknown>;
@@ -56,7 +61,7 @@ function useBaseMap(name: ThemeName, c: Palette): Style | null {
 	}, [raw, name, c]);
 }
 
-export default function LiveMap({ aircraft, selectedHex, track, coverage, focus, onViewport, onSelect }: LiveMapProps) {
+export default function LiveMap({ aircraft, selectedHex, track, coverage, weather, onSelectStation, focus, onViewport, onSelect }: LiveMapProps) {
 	const { name, c } = useTheme();
 	const style = useBaseMap(name, c);
 	const map = useRef<MapRef>(null);
@@ -64,6 +69,8 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, focus,
 	const layers = useMemo(() => overlayLayers(c), [c]);
 	const coverageSpecs = useMemo(() => coverageLayers(c), [c]);
 	const coverageData = useMemo(() => coverageFeatures(coverage), [coverage]);
+	const weatherSpecs = useMemo(() => weatherLayers(c), [c]);
+	const weatherData = useMemo(() => weatherFeatures(weather), [weather]);
 	const live = aircraft.find((a) => a.hex === selectedHex);
 
 	useEffect(() => {
@@ -108,6 +115,19 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, focus,
 						<Layer key={spec.id} {...(spec as LayerProps)} />
 					))}
 				</GeoJSONSource>
+				<GeoJSONSource
+					id="weather"
+					data={weatherData}
+					onPress={(e) => {
+						e.stopPropagation();
+						const station = e.nativeEvent.features[0]?.properties?.station;
+						if (station) onSelectStation?.(String(station));
+					}}
+				>
+					{weatherSpecs.map((spec) => (
+						<Layer key={spec.id} {...(spec as LayerProps)} />
+					))}
+				</GeoJSONSource>
 				<GeoJSONSource id="track" data={selectedHex ? trackFeatures(track, live) : EMPTY}>
 					{layer("track")}
 				</GeoJSONSource>
@@ -121,6 +141,7 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, focus,
 					}}
 				>
 					{layer("selected")}
+					{layer("aircraft-label")}
 					{layer("aircraft")}
 				</GeoJSONSource>
 			</Map>

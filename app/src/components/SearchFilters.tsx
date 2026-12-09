@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { fetchAircraft } from "../api";
 import { type AltitudeBand, type Filters, hexQuery, isFiltering, keywords, NO_FILTERS } from "../filters";
 import { type MessageKey, useT } from "../i18n";
-import { font, type Palette, radius, size, space } from "../theme";
+import { floating, font, type Palette, radius, size, space } from "../theme";
 import { useTheme } from "../ThemeContext";
 import type { KnownAircraft, LiveAircraft } from "../types";
 import Segmented from "./Segmented";
@@ -205,11 +205,10 @@ const makeStyles = (c: Palette) =>
 			right: 0,
 			marginTop: space[1],
 			backgroundColor: c.surface,
-			borderWidth: 1,
-			borderColor: c.rule,
-			borderRadius: radius.md,
+			borderRadius: radius.lg,
 			paddingVertical: space[1],
 			paddingHorizontal: space[3],
+			...floating,
 		},
 		input: {
 			fontFamily: font.text,
@@ -217,10 +216,10 @@ const makeStyles = (c: Palette) =>
 			color: c.text,
 			backgroundColor: c.surfaceSunk,
 			borderWidth: 1,
-			borderColor: c.rule,
-			borderRadius: radius.md,
+			borderColor: "transparent",
+			borderRadius: radius.lg,
 			paddingVertical: space[2],
-			paddingHorizontal: space[3],
+			paddingHorizontal: space[4],
 		},
 		result: { flexDirection: "row", alignItems: "baseline", gap: space[2], paddingVertical: space[1], borderBottomWidth: 1, borderBottomColor: c.rule },
 		resultCode: { fontFamily: font.code, fontSize: size.sm, fontWeight: "700", color: c.text },

@@ -13,6 +13,7 @@ let rpcs: { fn: string; body: any }[];
 let selects: URL[];
 let positions: object[];
 let t: Tracker;
+let fetchedUrls: URL[];
 
 const cfg = loadConfig({
 	SUPABASE_URL: "https://supabase.test",
@@ -49,9 +50,11 @@ beforeEach(() => {
 	selects = [];
 	positions = [];
 	t = new Tracker(cfg);
-	mockFetch(async (url, init) => {
+	fetchedUrls = mockFetch(async (url, init) => {
 		if (url.hostname === "ads-b.jcboliveira.xyz") return Response.json(receiver());
 		if (url.hostname === "opendata.adsb.fi") return Response.json(network());
+		if (url.hostname === "aviationweather.gov")
+			return Response.json([{ icaoId: "LPPR", obsTime: 1796806800, wdir: 240, wspd: 12, visib: "6+", rawOb: "METAR LPPR 090900Z 24012KT CAVOK 07/04 Q1031", lat: 41.235, lon: -8.684 }]);
 		if (url.hostname === "supabase.test") {
 			const name = url.pathname.replace("/rest/v1/", "");
 			if (name.startsWith("rpc/")) {
@@ -121,6 +124,14 @@ describe("Tracker", () => {
 		expect(q.searchParams.get("hex")).toBe("eq.4d00f1");
 		expect(q.searchParams.get("order")).toBe("ts");
 		expect((await get("/aircraft/4d00f1/track?minutes=5000")).status).toBe(422);
+	});
+
+	it("serves the latest METAR of the airports, read every 10 minutes", async () => {
+		expect(await (await get("/weather")).json()).toEqual([]);
+		await tick(3);
+		const body: any = await (await get("/weather")).json();
+		expect(body).toEqual([expect.objectContaining({ station: "LPPR", wind_dir_deg: 240, wind_speed_kt: 12 })]);
+		expect(fetchedUrls.filter((u) => u.hostname === "aviationweather.gov")).toHaveLength(1);
 	});
 
 	it("serves the coverage analysis, reading the grid once for a while", async () => {

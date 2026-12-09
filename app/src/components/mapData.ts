@@ -7,7 +7,8 @@ import type { Feature, FeatureCollection } from "geojson";
 import type { LayerSpecification } from "maplibre-gl";
 import { altitudeColor } from "../altitude";
 import type { Palette } from "../theme";
-import type { Coverage, LiveAircraft, TrackPoint } from "../types";
+import type { Coverage, LiveAircraft, Metar, TrackPoint } from "../types";
+import { CATEGORY_COLORS, NO_CATEGORY_COLOR, windText } from "../weather";
 
 /** Where to centre the map; a new `key` moves it again to the same place. */
 export interface MapFocus {
@@ -21,6 +22,8 @@ export interface LiveMapProps {
 	selectedHex: string | null;
 	track: TrackPoint[];
 	coverage?: Coverage | null;
+	weather?: Metar[];
+	onSelectStation?: (station: string) => void;
 	focus?: MapFocus | null;
 	/** Area shown, with a margin around it: [west, south, east, north]. */
 	onViewport?: (bbox: [number, number, number, number]) => void;
@@ -31,6 +34,12 @@ export const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [
 
 /** Credit required by the adsb.fi terms, next to the map. */
 export const AIRCRAFT_CREDIT = "Aircraft: STAER receiver (Porto) and adsb.fi";
+
+/** Second line of the radar data block: flight level (or GND) and ground speed in knots. */
+function dataBlock(a: LiveAircraft): string {
+	const level = a.on_ground ? "GND" : a.altitude_ft === null ? "---" : `FL${String(Math.max(0, Math.round(a.altitude_ft / 100))).padStart(3, "0")}`;
+	return a.speed_kt === null ? level : `${level} ${Math.round(a.speed_kt)}`;
+}
 
 export function aircraftFeatures(list: LiveAircraft[]): FeatureCollection {
 	return {
@@ -43,6 +52,7 @@ export function aircraftFeatures(list: LiveAircraft[]): FeatureCollection {
 				source: a.source,
 				priority: a.source === "receiver" ? 1 : 0,
 				label: a.callsign ?? a.registration ?? a.hex.toUpperCase(),
+				block: dataBlock(a),
 				track: a.track_deg ?? 0,
 				color: altitudeColor(a.altitude_ft, a.on_ground),
 			},
@@ -116,6 +126,74 @@ export function coverageFeatures(cov: Coverage | null | undefined): FeatureColle
 	return { type: "FeatureCollection", features };
 }
 
+/**
+ * Airport weather stations (US11): a dot in the flight category colour, an arrow showing where the
+ * wind blows to, and a label with the station and the wind.
+ */
+export function weatherFeatures(metars: Metar[] | undefined): FeatureCollection {
+	return {
+		type: "FeatureCollection",
+		features: (metars ?? []).map((m) => ({
+			type: "Feature",
+			geometry: { type: "Point", coordinates: [m.lon, m.lat] },
+			properties: {
+				station: m.station,
+				color: (m.category && CATEGORY_COLORS[m.category]) || NO_CATEGORY_COLOR,
+				// the arrow is drawn only for a steady wind
+				arrow: m.wind_dir_deg !== null && (m.wind_speed_kt ?? 0) > 0 ? (m.wind_dir_deg + 180) % 360 : -1,
+				wind: windText(m, "0 kt"),
+			},
+		})),
+	};
+}
+
+/** Layers drawn from the "weather" source, over the coverage and under the aircraft. */
+export function weatherLayers(c: Palette): LayerSpecification[] {
+	return [
+		{
+			id: "weather-wind",
+			type: "symbol",
+			source: "weather",
+			filter: [">=", ["get", "arrow"], 0],
+			layout: {
+				"icon-image": "wind",
+				"icon-size": 1,
+				"icon-anchor": "bottom",
+				"icon-rotate": ["get", "arrow"],
+				"icon-rotation-alignment": "map",
+				"icon-allow-overlap": true,
+				"icon-ignore-placement": true,
+			},
+			paint: { "icon-color": c.text, "icon-halo-color": c.bg, "icon-halo-width": 1 },
+		},
+		{
+			id: "weather-station",
+			type: "circle",
+			source: "weather",
+			paint: { "circle-radius": 6, "circle-color": ["get", "color"], "circle-stroke-color": c.bg, "circle-stroke-width": 2 },
+		},
+		{
+			id: "weather-label",
+			type: "symbol",
+			source: "weather",
+			minzoom: 5,
+			layout: {
+				"icon-image": "chip",
+				"icon-text-fit": "both",
+				"icon-text-fit-padding": [3, 6, 3, 6],
+				"text-field": ["format", ["get", "station"], {}, "\n", {}, ["get", "wind"], { "font-scale": 0.85 }],
+				"text-font": ["noto_sans_bold"],
+				"text-size": 10.5,
+				"text-line-height": 1.15,
+				"text-justify": "right",
+				"text-anchor": "top-right",
+				"text-offset": [-0.9, 0.6],
+			},
+			paint: { "icon-color": c.chip, "icon-opacity": 0.92, "icon-halo-color": c.rule, "icon-halo-width": 1, "text-color": c.text },
+		},
+	];
+}
+
 /** Mean RSSI (dBFS) scale of the coverage cells, from weak to strong; shared with its legend. */
 export const rssiStops: readonly [number, string][] = [
 	[-30, "#C6DBEF"],
@@ -164,7 +242,7 @@ export function coverageLayers(c: Palette): LayerSpecification[] {
 /** Paint change of one base map layer. */
 export interface Tint {
 	id: string;
-	property: "background-color" | "fill-color";
+	property: "background-color" | "fill-color" | "line-color";
 	value: string;
 }
 
@@ -172,7 +250,12 @@ export interface Tint {
 export function baseMapTint(layers: { id: string; type: string }[], c: Palette): Tint[] {
 	return layers.flatMap((l): Tint[] => {
 		if (l.type === "background" && l.id === "background") return [{ id: l.id, property: "background-color", value: c.bg }];
-		if (l.type === "fill" && l.id.startsWith("water")) return [{ id: l.id, property: "fill-color", value: c.surfaceSunk }];
+		// roads and railways stay as context, without competing with the aircraft
+		if (l.type === "line" && /^(street|bridge|tunnel|way|transport)/.test(l.id)) return [{ id: l.id, property: "line-color", value: c.rule }];
+		if (l.type !== "fill") return [];
+		if (l.id.includes("water") && !/dam|pier/.test(l.id)) return [{ id: l.id, property: "fill-color", value: c.surfaceSunk }];
+		// land cover and land use take the background colour, so the map recedes and the aircraft stand out
+		if (/^(land-|landcover-land-)/.test(l.id) && l.id !== "land-glacier") return [{ id: l.id, property: "fill-color", value: c.bg }];
 		return [];
 	});
 }
@@ -200,32 +283,52 @@ export function overlayLayers(c: Palette): LayerSpecification[] {
 			},
 		},
 		{
+			// radar data block: callsign over flight level and ground speed, on a chip that keeps it legible
+			id: "aircraft-label",
+			type: "symbol",
+			source: "aircraft",
+			minzoom: 6.5,
+			layout: {
+				"icon-image": "chip",
+				"icon-text-fit": "both",
+				"icon-text-fit-padding": [3, 6, 3, 6],
+				"text-field": ["format", ["get", "label"], {}, "\n", {}, ["get", "block"], { "font-scale": 0.85 }],
+				"text-font": ["noto_sans_bold"],
+				"text-size": 10.5,
+				"text-line-height": 1.15,
+				"text-justify": "left",
+				"text-anchor": "top-left",
+				"text-offset": [1.1, 0.7],
+				// the course receiver's aircraft win placement; labels never hide aircraft
+				"symbol-sort-key": ["-", 1, ["get", "priority"]],
+				"icon-allow-overlap": false,
+				"text-allow-overlap": false,
+			},
+			paint: {
+				"icon-color": c.chip,
+				"icon-opacity": 0.92,
+				"icon-halo-color": c.rule,
+				"icon-halo-width": 1,
+				"text-color": c.text,
+			},
+		},
+		{
 			id: "aircraft",
 			type: "symbol",
 			source: "aircraft",
 			layout: {
 				"icon-image": ["match", ["get", "source"], "receiver", "plane", "plane-outline"],
-				"icon-size": 0.55,
+				"icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.55, 9, 0.75],
 				"icon-rotate": ["get", "track"],
 				"icon-rotation-alignment": "map",
-				// the course receiver's aircraft are drawn on top, and their labels win placement
 				"symbol-sort-key": ["-", 1, ["get", "priority"]],
 				"icon-allow-overlap": true,
 				"icon-ignore-placement": true,
-				"text-field": ["step", ["zoom"], "", 8, ["get", "label"]],
-				"text-font": ["noto_sans_regular"],
-				"text-size": 11,
-				"text-offset": [0, 1.6],
-				"text-anchor": "top",
-				"text-optional": true,
 			},
 			paint: {
 				"icon-color": ["get", "color"],
 				"icon-halo-color": c.bg,
-				"icon-halo-width": 1,
-				"text-color": c.text,
-				"text-halo-color": c.bg,
-				"text-halo-width": 1.5,
+				"icon-halo-width": 1.5,
 			},
 		},
 	];

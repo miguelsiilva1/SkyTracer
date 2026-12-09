@@ -6,7 +6,7 @@
 import { useMemo } from "react";
 import { Image, Linking, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { altitudeColor } from "../altitude";
-import { font, type Palette, radius, size, space } from "../theme";
+import { floating, font, type Palette, radius, size, space } from "../theme";
 import { type MessageKey, useT } from "../i18n";
 import { useTheme } from "../ThemeContext";
 import type { LiveAircraft } from "../types";
@@ -76,16 +76,17 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 	);
 
 	const photo = a.photo_url ? (
-		<View>
+		<View style={sheet ? s.photoSheet : undefined}>
 			<Image
 				source={{ uri: a.photo_url }}
-				style={s.photo}
+				style={[s.photo, sheet && s.photoRound]}
 				resizeMode="cover"
 				accessibilityLabel={t("panel.photoOf", { aircraft: a.registration ?? a.hex.toUpperCase() })}
 			/>
 			{a.photo_credit ? (
 				<Text
 					style={s.credit}
+					numberOfLines={1}
 					accessibilityRole={a.photo_link ? "link" : undefined}
 					onPress={a.photo_link ? () => Linking.openURL(a.photo_link as string) : undefined}
 				>
@@ -98,7 +99,7 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 	return (
 		<View style={[s.panel, sheet && s.panelSheet]}>
 			<ScrollView
-				contentContainerStyle={s.scroll}
+				contentContainerStyle={[s.scroll, sheet && s.scrollSheetPad]}
 				onScroll={onScroll}
 				scrollEventThrottle={16}
 				scrollEnabled={scrollable}
@@ -108,7 +109,7 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 				<View style={s.strip}>
 					<View style={[s.edge, { backgroundColor: edge }]} />
 					<View style={{ flex: 1 }}>
-						<View style={[s.header, !sheet && s.headerRoom]}>
+						<View style={[s.header, !sheet && !a.photo_url && s.headerRoom]}>
 							<View style={{ flex: 1 }}>
 								<Text style={s.callsign}>{a.callsign ?? a.hex.toUpperCase()}</Text>
 								<Text style={s.identity}>
@@ -207,18 +208,13 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 
 const makeStyles = (c: Palette) =>
 	StyleSheet.create({
-		panel: { flex: 1, backgroundColor: c.bg, borderLeftWidth: 1, borderColor: c.rule },
-		panelSheet: { borderLeftWidth: 0 },
-		scroll: { padding: space[4], gap: space[4] },
-		strip: {
-			flexDirection: "row",
-			backgroundColor: c.surface,
-			borderWidth: 1,
-			borderColor: c.rule,
-			borderRadius: radius.sm,
-			overflow: "hidden",
-		},
-		edge: { width: 6 },
+		// a card floating over the map; in the bottom sheet it fills the sheet
+		panel: { flex: 1, backgroundColor: c.surface, borderRadius: radius.lg, overflow: "hidden", ...floating },
+		panelSheet: { borderRadius: 0, boxShadow: "none", elevation: 0 } as object,
+		scroll: { paddingBottom: space[4] },
+		scrollSheetPad: { paddingHorizontal: space[4], gap: space[4] },
+		strip: { flexDirection: "row" },
+		edge: { width: 4, marginVertical: space[3], borderRadius: 2 },
 		header: { flexDirection: "row", alignItems: "flex-start", padding: space[3] },
 		headerRoom: { paddingRight: space[6] + space[4] }, // clear of the close button when there is no photo
 		callsign: { fontFamily: font.code, fontSize: size.xl, fontWeight: "700", color: c.text, letterSpacing: 1 },
@@ -227,31 +223,31 @@ const makeStyles = (c: Palette) =>
 		// round button over the top corner of the panel (the photo, or the strip when there is none)
 		close: {
 			position: "absolute",
-			top: space[4] + space[2],
-			right: space[4] + space[2],
+			top: space[3],
+			right: space[3],
 			width: 32,
 			height: 32,
 			borderRadius: 16,
 			alignItems: "center",
 			justifyContent: "center",
-			backgroundColor: c.surface,
-			borderWidth: 1,
-			borderColor: c.rule,
+			backgroundColor: c.chip,
 			...(Platform.OS === "web" ? ({ transitionProperty: "background-color", transitionDuration: "150ms" } as object) : null),
 		},
 		closeHover: { backgroundColor: c.surfaceSunk },
 		closeText: { fontSize: size.sm, lineHeight: size.sm, color: c.text },
 		// the page does not bounce or reload when the sheet is pulled down at the top
 		scrollSheet: Platform.OS === "web" ? ({ overscrollBehavior: "contain" } as object) : {},
-		alert: { backgroundColor: c.danger, paddingVertical: space[2], paddingHorizontal: space[3] },
+		alert: { backgroundColor: c.danger, paddingVertical: space[2], paddingHorizontal: space[3], borderRadius: radius.md, marginHorizontal: space[3], marginBottom: space[2] },
 		alertText: { fontFamily: font.text, fontSize: size.sm, fontWeight: "700", color: c.surface },
 		route: {
 			flexDirection: "row",
 			alignItems: "flex-start",
 			gap: space[2],
+			marginHorizontal: space[3],
+			marginBottom: space[3],
 			padding: space[3],
-			borderTopWidth: 1,
-			borderColor: c.rule,
+			borderRadius: radius.md,
+			backgroundColor: c.surfaceSunk,
 		},
 		airport: { flex: 1 },
 		iata: { fontFamily: font.code, fontSize: size.xxl, fontWeight: "700", color: c.text },
@@ -263,36 +259,52 @@ const makeStyles = (c: Palette) =>
 			fontFamily: font.text,
 			fontSize: size.sm,
 			color: c.textMuted,
-			padding: space[3],
-			borderTopWidth: 1,
-			borderColor: c.rule,
+			paddingHorizontal: space[3],
+			paddingBottom: space[3],
 		},
-		grid: { flexDirection: "row", flexWrap: "wrap", borderTopWidth: 1, borderColor: c.rule },
+		grid: { flexDirection: "row", flexWrap: "wrap", gap: space[2], paddingHorizontal: space[3] },
 		box: {
-			width: "50%",
+			flexBasis: "45%",
+			flexGrow: 1,
 			paddingVertical: space[2],
 			paddingHorizontal: space[3],
-			borderColor: c.rule,
-			borderBottomWidth: 1,
+			borderRadius: radius.md,
+			backgroundColor: c.surfaceSunk,
 		},
-		boxLeft: { borderRightWidth: 1 },
-		boxLast: { borderBottomWidth: 0 },
+		boxLeft: {},
+		boxLast: {},
 		label: { fontFamily: font.text, fontSize: size.xs, color: c.textMuted },
 		value: { fontFamily: font.text, fontSize: size.lg, color: c.text, marginTop: 2 },
 		code: { fontFamily: font.code, fontSize: size.lg, color: c.text, marginTop: 2 },
 		unit: { fontFamily: font.text, fontSize: size.xs, color: c.textMuted },
-		source: { flexDirection: "row", alignItems: "flex-start", gap: space[2], paddingVertical: space[2], paddingHorizontal: space[3], borderTopWidth: 1, borderColor: c.rule },
-		sourceReceiver: { backgroundColor: c.surface },
-		sourceNetwork: { backgroundColor: c.surfaceSunk },
+		source: { flexDirection: "row", alignItems: "flex-start", gap: space[2], paddingBottom: space[3], paddingHorizontal: space[3] },
+		sourceReceiver: {},
+		sourceNetwork: {},
 		sourceText: { flex: 1, fontFamily: font.text, fontSize: size.xs, color: c.text },
 		mark: { width: 10, height: 10, borderRadius: 5, marginTop: 2 },
 		markOutline: { borderWidth: 1.5, borderColor: c.text },
 		link: { color: c.magenta, textDecorationLine: "underline" },
-		extra: { borderTopWidth: 1, borderColor: c.rule, padding: space[3], backgroundColor: c.surfaceSunk, gap: space[2] },
+		extra: { margin: space[3], marginBottom: 0, padding: space[3], borderRadius: radius.md, borderWidth: 1, borderColor: c.rule, gap: space[2] },
 		extraTitle: { fontFamily: font.text, fontSize: size.xs, color: c.textMuted },
 		extraGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: space[2] },
 		extraItem: { width: "50%" },
-		note: { fontFamily: font.text, fontSize: size.xs, color: c.textMuted, paddingHorizontal: space[3], paddingBottom: space[3], paddingTop: space[2], borderTopWidth: 1, borderColor: c.rule },
-		photo: { width: "100%", aspectRatio: 280 / 187, borderRadius: radius.sm, backgroundColor: c.surfaceSunk },
-		credit: { fontFamily: font.text, fontSize: size.xs, color: c.magenta, marginTop: space[1] },
+		note: { fontFamily: font.text, fontSize: size.xs, color: c.textMuted, paddingHorizontal: space[3], paddingTop: space[3] },
+		photo: { width: "100%", aspectRatio: 16 / 9, backgroundColor: c.surfaceSunk },
+		photoSheet: { marginTop: space[2] },
+		photoRound: { borderRadius: radius.md },
+		// the credit sits on the photo, as a small label in its corner
+		credit: {
+			position: "absolute",
+			left: space[2],
+			bottom: space[2],
+			maxWidth: "80%",
+			fontFamily: font.text,
+			fontSize: size.xs - 1,
+			color: "#FFFFFF",
+			backgroundColor: "rgba(8, 16, 24, 0.6)",
+			borderRadius: radius.sm,
+			paddingVertical: 2,
+			paddingHorizontal: space[2],
+			overflow: "hidden",
+		},
 	});

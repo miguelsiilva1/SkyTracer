@@ -20,6 +20,7 @@ import { Enricher } from "./enrichment/enricher";
 import { ApiGate } from "./enrichment/http";
 import { hasExtra, NETWORK_NAME, type NetworkAircraft, parseNetwork } from "./network";
 import { inList, Supabase } from "./supabase";
+import { type Metar, METAR_URL, parseMetars } from "./weather";
 
 const ADSBDB_URL = "https://api.adsbdb.com/v0";
 const PLANESPOTTERS_URL = "https://api.planespotters.net/pub/photos";
@@ -27,6 +28,8 @@ const LIVE_MAX_AGE_S = 60;
 const FETCH_TIMEOUT_MS = 5_000;
 const WS_MAX_BUFFERED_BYTES = 1_000_000; // a client this far behind is dropped
 const VIEW_REPLY_INTERVAL_MS = 1000;
+const METAR_INTERVAL_MS = 10 * 60_000; // airports issue a METAR every 30 min
+const METAR_RETRY_MS = 2 * 60_000;
 const COVERAGE_TTL_MS = 10 * 60_000; // the grid grows slowly: it is read again at most every 10 min
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
@@ -45,6 +48,8 @@ export class Tracker {
 	private readonly clients = new Map<WebSocket, View | null>();
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private running = false;
+	private metars: Metar[] = [];
+	private nextMetarRead = 0;
 	private coverageGrid: { at: number; rows: Promise<CoverageCell[]> } | null = null;
 
 	constructor(private readonly cfg: Config) {
@@ -112,6 +117,8 @@ export class Tracker {
 			const url = urls[this.nextArea++ % urls.length]!;
 			await this.readNetwork(url, now);
 		}
+
+		if (now >= this.nextMetarRead) await this.readWeather(now);
 
 		try {
 			const networkOnly = [...this.network.values()].map((n) => n.state).filter((s) => !this.collector.live.has(s.hex));
@@ -182,6 +189,23 @@ export class Tracker {
 			this.lastNetworkRead = now;
 		} catch (err) {
 			console.warn(`${NETWORK_NAME} read failed: ${err}`);
+		}
+	}
+
+	/** Latest METAR of each airport (US11); on failure the last ones are kept and the read is retried sooner. */
+	private async readWeather(now: number): Promise<void> {
+		this.nextMetarRead = now + METAR_RETRY_MS;
+		try {
+			const resp = await fetch(METAR_URL, {
+				headers: { "User-Agent": this.cfg.userAgent },
+				signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+			});
+			if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+			const metars = parseMetars(await resp.json());
+			if (metars.length) this.metars = metars;
+			this.nextMetarRead = now + METAR_INTERVAL_MS;
+		} catch (err) {
+			console.warn(`METAR read failed: ${err}`);
 		}
 	}
 
@@ -345,6 +369,8 @@ export class Tracker {
 			if (minutes === null) return invalid("minutes must be an integer between 1 and 15");
 			return Response.json(await this.replay(from, minutes));
 		}
+
+		if (path === "/weather") return Response.json(this.metars);
 
 		if (path === "/coverage") {
 			const raw = url.searchParams.get("band");
