@@ -207,9 +207,9 @@ export default function View3D({ hex, aircraft, track, onClose }: View3DProps) {
 			tr.orientation.addSample(when, C.Transforms.headingPitchRollQuaternion(where, hpr));
 			tr.entity.model.heightReference = a.on_ground ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE;
 			if (isSelected && !v.trackedEntity) {
-				// start behind the aircraft, a little above it
-				const back = C.Math.toRadians((a.track_deg ?? 0) + 180);
-				tr.entity.viewFrom = new C.Cartesian3(Math.sin(back) * 220, Math.cos(back) * 220, 70);
+				// chase camera: the offset is in the aircraft's own frame (nose along +x), behind and above it
+				tr.entity.trackingReferenceFrame = C.TrackingReferenceFrame.INERTIAL;
+				tr.entity.viewFrom = new C.Cartesian3(-240, 0, 60);
 				v.trackedEntity = tr.entity;
 			}
 		}

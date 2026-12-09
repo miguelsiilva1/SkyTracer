@@ -3,8 +3,21 @@ autonumber
 actor "User" as A
 participant "System" as S
 
-A -> S : toggle3DView()
+A -> S : selectAircraft(hex)
 activate S
-S --> A : returns 3D map with aircraft at their altitude
+S --> A : shows the aircraft card
+deactivate S
+
+A -> S : open3DView()
+activate S
+S --> A : shows the aircraft as a 3D model over photorealistic 3D terrain,\nfollowed by the camera, with nearby traffic and its flown track
+loop while the view is open
+  S --> A : moves the aircraft and the nearby traffic with every new position
+end
+deactivate S
+
+A -> S : close3DView()
+activate S
+S --> A : returns to the map with the aircraft still selected
 deactivate S
 @enduml

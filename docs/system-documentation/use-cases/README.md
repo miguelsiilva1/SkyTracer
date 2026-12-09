@@ -25,15 +25,15 @@ Status: ✅ done · 🟡 partial (see the story) · ⏳ planned · 🔮 future, 
 | [US08](US08/README.md) | Filter aircraft | 1 | ✅ | ✓ | ✓ |
 | [US09](US09/README.md) | Search aircraft | 1 | ✅ | ✓ | ✓ |
 | [US10](US10/README.md) | Track | 1 | ✅ | ✓ | ✓ |
-| [US11](US11/README.md) | METAR | 4 | ⏳ | ✓ | — |
+| [US11](US11/README.md) | METAR | 2 | ✅ | ✓ | ✓ |
 | [US12](US12/README.md) | Replay | 1 | ✅ | ✓ | ✓ |
 | [US13](US13/README.md) | Alerts | 1 | ✅ | ✓ | ✓ |
 | [US14](US14/README.md) | LPPR arrivals and departures | 4 | ⏳ | ✓ | — |
 | [US15](US15/README.md) | Daily statistics | 4 | ⏳ | ✓ | — |
-| [US16](US16/README.md) | 3D view | 4 | ⏳ | ✓ | — |
-| [US17](US17/README.md) | Coverage map | 3 | ⏳ | ✓ | — |
+| [US16](US16/README.md) | 3D view | 2 | ✅ | ✓ | ✓ |
+| [US17](US17/README.md) | Coverage map | 2 | ✅ | ✓ | ✓ |
 | [US18](US18/README.md) | Cross-platform | 2 | 🟡 | ✓ | ✓ |
-| [US19](US19/README.md) | Favourites | 4 | ⏳ | ✓ | — |
+| [US19](US19/README.md) | Favourites | 2 | ✅ | ✓ | — |
 | [US21](US21/README.md) | English and Portuguese | 1 | ✅ | — | — |
 | [US22](US22/README.md) | Extended aircraft and flight data | — | ⏳ | — | — |
 | [US23](US23/README.md) | Aircraft from the adsb.fi network | 1 | ✅ | ✓ | ✓ |
