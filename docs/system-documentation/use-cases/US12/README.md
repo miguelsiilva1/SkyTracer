@@ -46,6 +46,7 @@
 - Each window starts 60 s before its start time, so a single window answers every instant inside it.
 - The airspace at an instant is computed in the app (the last position at or before it, found by binary search per aircraft), so changing the time or the speed needs no request.
 - The Data API returns at most 1000 rows per request, so the backend reads the window page by page, with an upper bound.
+- The replay controls form a compact timeline over the map, read like a media scrubber: a three-hour window with a tick every 15 minutes is dragged or tapped to move the time and pans when dragged past its edges, always within the seven days of history and never beyond the present. It is built only from React Native gestures and layout measurements, so it behaves the same with a mouse on the web and with touch on Android and iOS.
 
 ## Diagrams
 
