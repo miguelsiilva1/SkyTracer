@@ -1,5 +1,5 @@
 import { API_URL } from "./config";
-import type { KnownAircraft, ReplayWindow, TrackPoint } from "./types";
+import type { Coverage, KnownAircraft, ReplayWindow, TrackPoint } from "./types";
 
 export async function fetchTrack(hex: string, minutes: number, signal?: AbortSignal): Promise<TrackPoint[]> {
 	const resp = await fetch(`${API_URL}/aircraft/${hex}/track?minutes=${minutes}`, { signal });
@@ -28,4 +28,11 @@ export async function fetchReceiverRead(signal?: AbortSignal): Promise<Date | nu
 	if (!resp.ok) throw new Error(`health: HTTP ${resp.status}`);
 	const { last_read } = (await resp.json()) as { last_read: string | null };
 	return last_read ? new Date(last_read) : null;
+}
+
+/** Receiver coverage for one altitude band, or all of them when `band` is null (US17). */
+export async function fetchCoverage(band: number | null, signal?: AbortSignal): Promise<Coverage> {
+	const resp = await fetch(`${API_URL}/coverage${band === null ? "" : `?band=${band}`}`, { signal });
+	if (!resp.ok) throw new Error(`coverage: HTTP ${resp.status}`);
+	return resp.json();
 }
