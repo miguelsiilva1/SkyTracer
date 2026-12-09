@@ -1,0 +1,298 @@
+/**
+ * 3D view of the selected aircraft (US16), on the web: CesiumJS over Google Photorealistic 3D Tiles
+ * (through Cesium ion). The aircraft and the traffic around it are drawn as 3D models that move in
+ * real time: each WebSocket position becomes a time sample, and the scene runs a few seconds behind
+ * the clock, so the models glide between samples instead of jumping. The camera follows the
+ * selected aircraft and can be orbited with the mouse or a finger.
+ */
+import { useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { altitudeColor } from "../altitude";
+import { CESIUM_ION_TOKEN } from "../config";
+import { type MessageKey, useT } from "../i18n";
+import { floating, font, radius, size, space } from "../theme";
+import { useTheme } from "../ThemeContext";
+import type { LiveAircraft, TrackPoint } from "../types";
+
+// CesiumJS is loaded from its official release CDN on first use, so it adds nothing to the app bundle
+const CESIUM_VERSION = "1.148";
+const CESIUM_BASE = `https://cesium.com/downloads/cesiumjs/releases/${CESIUM_VERSION}/Build/Cesium`;
+const MODEL_URL = `${process.env.EXPO_BASE_URL ?? ""}/models/airliner.glb`;
+
+/** The scene runs this far behind real time, so there is always a later sample to move towards. */
+const DELAY_S = 4;
+/** Other traffic drawn around the selected aircraft. */
+const NEARBY_KM = 60;
+const NEARBY_MAX = 40;
+/** Barometric altitude to height above the WGS84 ellipsoid: the geoid lies about 55 m above it around Porto. */
+const GEOID_M = 55;
+const FT = 0.3048;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Cesium = any;
+declare global {
+	interface Window {
+		Cesium?: Cesium;
+	}
+}
+
+let loading: Promise<Cesium> | null = null;
+function loadCesium(): Promise<Cesium> {
+	if (window.Cesium) return Promise.resolve(window.Cesium);
+	loading ??= new Promise((resolve, reject) => {
+		const css = document.createElement("link");
+		css.rel = "stylesheet";
+		css.href = `${CESIUM_BASE}/Widgets/widgets.css`;
+		document.head.appendChild(css);
+		const script = document.createElement("script");
+		script.src = `${CESIUM_BASE}/Cesium.js`;
+		script.onload = () => (window.Cesium ? resolve(window.Cesium) : reject(new Error("CesiumJS did not load")));
+		script.onerror = () => {
+			loading = null;
+			reject(new Error("CesiumJS did not load"));
+		};
+		document.head.appendChild(script);
+	});
+	return loading;
+}
+
+/** Height above the ellipsoid: the geometric altitude when adsb.fi gives it, else the barometric one. */
+function heightOf(a: { altitude_ft: number | null; on_ground: boolean }, geomFt?: number | null): number {
+	if (a.on_ground) return GEOID_M;
+	if (geomFt != null) return geomFt * FT;
+	return (a.altitude_ft ?? 0) * FT + GEOID_M;
+}
+
+function distanceKm(a: LiveAircraft, b: LiveAircraft): number {
+	const r = Math.PI / 180;
+	const dLat = (b.lat - a.lat) * r;
+	const dLon = (b.lon - a.lon) * r;
+	const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+	return 12742 * Math.asin(Math.sqrt(h));
+}
+
+interface Tracked {
+	entity: Cesium;
+	position: Cesium;
+	orientation: Cesium;
+	last: number; // time of the last sample, ms
+}
+
+type State = "loading" | "ready" | MessageKey;
+
+export interface View3DProps {
+	hex: string;
+	aircraft: LiveAircraft[];
+	track: TrackPoint[];
+	onClose: () => void;
+}
+
+export default function View3D({ hex, aircraft, track, onClose }: View3DProps) {
+	const { t } = useT();
+	const { c } = useTheme();
+	const container = useRef<HTMLDivElement | null>(null);
+	const viewer = useRef<Cesium>(null);
+	const tracked = useRef(new Map<string, Tracked>());
+	const [state, setState] = useState<State>(CESIUM_ION_TOKEN ? "loading" : "view3d.noToken");
+	const selected = aircraft.find((a) => a.hex === hex);
+
+	// viewer and Google Photorealistic 3D Tiles, once
+	useEffect(() => {
+		if (!CESIUM_ION_TOKEN || !container.current) return;
+		let cancelled = false;
+		const map = tracked.current;
+		loadCesium()
+			.then(async (C) => {
+				if (cancelled || !container.current) return;
+				C.Ion.defaultAccessToken = CESIUM_ION_TOKEN;
+				const v = new C.Viewer(container.current, {
+					globe: false,
+					geocoder: false,
+					baseLayerPicker: false,
+					animation: false,
+					timeline: false,
+					homeButton: false,
+					sceneModePicker: false,
+					navigationHelpButton: false,
+					fullscreenButton: false,
+					infoBox: false,
+					selectionIndicator: false,
+				});
+				viewer.current = v;
+				v.scene.skyAtmosphere.show = true;
+				v.clock.shouldAnimate = true;
+				v.clock.clockStep = C.ClockStep.SYSTEM_CLOCK_MULTIPLIER;
+				v.clock.multiplier = 1;
+				v.clock.currentTime = C.JulianDate.addSeconds(C.JulianDate.now(), -DELAY_S, new C.JulianDate());
+				// Google tiles may only be shown with the Google geocoder; this view has no geocoder at all
+				const tiles = await C.createGooglePhotorealistic3DTileset({ onlyUsingWithGoogleGeocoder: true });
+				if (cancelled) return;
+				v.scene.primitives.add(tiles);
+				setState("ready");
+			})
+			.catch(() => !cancelled && setState("view3d.error"));
+		return () => {
+			cancelled = true;
+			map.clear();
+			if (viewer.current && !viewer.current.isDestroyed()) viewer.current.destroy();
+			viewer.current = null;
+		};
+	}, []);
+
+	// every new position becomes a sample of the aircraft's path; traffic out of range is removed
+	useEffect(() => {
+		const v = viewer.current;
+		const C = window.Cesium;
+		if (state !== "ready" || !v || !C || !selected) return;
+		const shown = aircraft
+			.filter((a) => a.hex === hex || distanceKm(selected, a) <= NEARBY_KM)
+			.sort((a, b) => distanceKm(selected, a) - distanceKm(selected, b))
+			.slice(0, NEARBY_MAX + 1);
+		const keep = new Set(shown.map((a) => a.hex));
+		for (const [h, tr] of tracked.current) {
+			if (!keep.has(h)) {
+				v.entities.remove(tr.entity);
+				tracked.current.delete(h);
+			}
+		}
+		for (const a of shown) {
+			const time = Date.parse(a.pos_at ?? a.seen_at);
+			let tr = tracked.current.get(a.hex);
+			const isSelected = a.hex === hex;
+			if (!tr) {
+				const position = new C.SampledPositionProperty();
+				position.forwardExtrapolationType = C.ExtrapolationType.EXTRAPOLATE;
+				position.forwardExtrapolationDuration = 30;
+				const orientation = new C.SampledProperty(C.Quaternion);
+				orientation.forwardExtrapolationType = C.ExtrapolationType.HOLD;
+				const entity = v.entities.add({
+					position,
+					orientation,
+					model: {
+						uri: MODEL_URL,
+						minimumPixelSize: isSelected ? 56 : 28,
+						maximumScale: 2000,
+						color: C.Color.fromCssColorString(isSelected ? "#FFFFFF" : altitudeColor(a.altitude_ft, a.on_ground)),
+						colorBlendMode: C.ColorBlendMode.MIX,
+						colorBlendAmount: isSelected ? 0 : 0.55,
+						silhouetteColor: C.Color.fromCssColorString("#FFFFFF"),
+						silhouetteSize: isSelected ? 1.5 : 0,
+						heightReference: a.on_ground ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE,
+					},
+					label: isSelected
+						? undefined
+						: {
+								text: a.callsign ?? a.registration ?? a.hex.toUpperCase(),
+								font: "600 12px B612, sans-serif",
+								fillColor: C.Color.WHITE,
+								outlineColor: C.Color.fromCssColorString("#1A232D"),
+								outlineWidth: 3,
+								style: C.LabelStyle.FILL_AND_OUTLINE,
+								pixelOffset: new C.Cartesian2(0, -26),
+								distanceDisplayCondition: new C.DistanceDisplayCondition(0, 80_000),
+							},
+				});
+				tr = { entity, position, orientation, last: 0 };
+				tracked.current.set(a.hex, tr);
+			}
+			if (time <= tr.last) continue;
+			tr.last = time;
+			const when = C.JulianDate.fromDate(new Date(time));
+			const where = C.Cartesian3.fromDegrees(a.lon, a.lat, heightOf(a, a.extra?.alt_geom_ft));
+			tr.position.addSample(when, where);
+			// nose along the track, pitched by the climb or descent angle
+			const speed = Math.max((a.speed_kt ?? 0) * 101.27, 1); // ft/min
+			const pitch = a.on_ground ? 0 : Math.atan2(a.vert_rate_fpm ?? 0, speed);
+			const hpr = new C.HeadingPitchRoll(C.Math.toRadians((a.track_deg ?? 0) - 90), pitch, 0);
+			tr.orientation.addSample(when, C.Transforms.headingPitchRollQuaternion(where, hpr));
+			tr.entity.model.heightReference = a.on_ground ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE;
+			if (isSelected && !v.trackedEntity) {
+				// start behind the aircraft, a little above it
+				const back = C.Math.toRadians((a.track_deg ?? 0) + 180);
+				tr.entity.viewFrom = new C.Cartesian3(Math.sin(back) * 220, Math.cos(back) * 220, 70);
+				v.trackedEntity = tr.entity;
+			}
+		}
+	}, [aircraft, hex, selected, state]);
+
+	// the flown track, as a line in the air
+	useEffect(() => {
+		const v = viewer.current;
+		const C = window.Cesium;
+		if (state !== "ready" || !v || !C || track.length < 2) return;
+		const line = v.entities.add({
+			polyline: {
+				positions: track.map((p) => C.Cartesian3.fromDegrees(p.lon, p.lat, heightOf(p))),
+				width: 3,
+				material: new C.PolylineOutlineMaterialProperty({
+					color: C.Color.fromCssColorString(altitudeColor(selected?.altitude_ft ?? null, selected?.on_ground)).withAlpha(0.9),
+					outlineColor: C.Color.fromCssColorString("#1A232D").withAlpha(0.6),
+					outlineWidth: 1,
+				}),
+			},
+		});
+		return () => {
+			if (!v.isDestroyed()) v.entities.remove(line);
+		};
+		// the line is redrawn when the track is refreshed, not with every position
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [track, state]);
+
+	const recentre = () => {
+		const v = viewer.current;
+		const tr = tracked.current.get(hex);
+		if (!v || !tr) return;
+		v.trackedEntity = undefined;
+		v.trackedEntity = tr.entity;
+	};
+
+	const s = styles;
+	const label = selected ? (selected.callsign ?? selected.registration ?? selected.hex.toUpperCase()) : hex.toUpperCase();
+	const altitude = !selected ? "" : selected.on_ground ? t("panel.onGround") : selected.altitude_ft === null ? "—" : `${selected.altitude_ft.toLocaleString("en-GB")} ft`;
+	return (
+		<View style={[StyleSheet.absoluteFill, { backgroundColor: "#0B1016" }]}>
+			<div ref={container} style={{ position: "absolute", inset: 0 }} />
+			<View style={[s.card, { backgroundColor: c.surface }, floating]}>
+				<View style={{ flex: 1 }}>
+					<Text style={[s.title, { color: c.text }]}>{label}</Text>
+					<Text style={[s.meta, { color: c.textMuted }]}>
+						{selected ? `${altitude}   ${selected.speed_kt === null ? "—" : `${Math.round(selected.speed_kt)} kt`}` : t("view3d.lost")}
+					</Text>
+				</View>
+				<Pressable accessibilityRole="button" onPress={recentre} style={[s.button, { backgroundColor: c.surfaceSunk }]}>
+					<Text style={[s.buttonText, { color: c.text }]}>{t("view3d.follow")}</Text>
+				</Pressable>
+				<Pressable accessibilityRole="button" onPress={onClose} style={[s.button, { backgroundColor: c.blue }]}>
+					<Text style={[s.buttonText, { color: c.surface }]}>{t("view3d.close")}</Text>
+				</Pressable>
+			</View>
+			{state !== "ready" ? (
+				<View style={s.status} pointerEvents="none">
+					<Text style={s.statusText}>{t(state === "loading" ? "view3d.loading" : state)}</Text>
+				</View>
+			) : null}
+		</View>
+	);
+}
+
+const styles = StyleSheet.create({
+	card: {
+		position: "absolute",
+		top: space[4],
+		left: space[4],
+		maxWidth: 440,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: space[2],
+		paddingVertical: space[2],
+		paddingLeft: space[4],
+		paddingRight: space[2],
+		borderRadius: radius.lg,
+	},
+	title: { fontFamily: font.code, fontSize: size.lg, fontWeight: "700" },
+	meta: { fontFamily: font.code, fontSize: size.xs, marginTop: 2 },
+	button: { paddingVertical: space[2], paddingHorizontal: space[3], borderRadius: radius.md },
+	buttonText: { fontFamily: font.text, fontSize: size.sm, fontWeight: "700" },
+	status: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" },
+	statusText: { fontFamily: font.text, fontSize: size.md, color: "#E3E8ED", maxWidth: 420, textAlign: "center" },
+});
