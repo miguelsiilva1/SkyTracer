@@ -1,5 +1,5 @@
 import { API_URL } from "./config";
-import type { Coverage, KnownAircraft, ReplayWindow, TrackPoint } from "./types";
+import type { Coverage, KnownAircraft, Metar, ReplayWindow, TrackPoint } from "./types";
 
 export async function fetchTrack(hex: string, minutes: number, signal?: AbortSignal): Promise<TrackPoint[]> {
 	const resp = await fetch(`${API_URL}/aircraft/${hex}/track?minutes=${minutes}`, { signal });
@@ -34,5 +34,12 @@ export async function fetchReceiverRead(signal?: AbortSignal): Promise<Date | nu
 export async function fetchCoverage(band: number | null, signal?: AbortSignal): Promise<Coverage> {
 	const resp = await fetch(`${API_URL}/coverage${band === null ? "" : `?band=${band}`}`, { signal });
 	if (!resp.ok) throw new Error(`coverage: HTTP ${resp.status}`);
+	return resp.json();
+}
+
+/** Latest METAR of the airports of the region (US11). */
+export async function fetchWeather(signal?: AbortSignal): Promise<Metar[]> {
+	const resp = await fetch(`${API_URL}/weather`, { signal });
+	if (!resp.ok) throw new Error(`weather: HTTP ${resp.status}`);
 	return resp.json();
 }

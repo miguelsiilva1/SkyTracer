@@ -141,3 +141,25 @@ export interface Coverage {
 	sectors: CoverageSector[];
 	cells: { lat: number; lon: number; samples: number; rssi_dbfs: number | null }[];
 }
+
+/** Latest METAR of an airport of the region (`GET /weather`, US11). */
+export interface Metar {
+	station: string;
+	name: string | null;
+	lat: number;
+	lon: number;
+	observed: string;
+	raw: string;
+	wind_dir_deg: number | null;
+	wind_variable: boolean;
+	wind_speed_kt: number | null;
+	wind_gust_kt: number | null;
+	visibility_km: number | null;
+	visibility_more: boolean;
+	cavok: boolean;
+	clouds: { cover: string; base_ft: number | null }[];
+	temp_c: number | null;
+	dewpoint_c: number | null;
+	qnh_hpa: number | null;
+	category: string | null;
+}
