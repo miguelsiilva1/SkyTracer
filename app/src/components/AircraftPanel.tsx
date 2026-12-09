@@ -122,24 +122,33 @@ export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFav
 		</Pressable>
 	);
 
-	const photo = a.photo_url ? (
+	// the aircraft's own photo; otherwise a photo of its type, labelled as such
+	const own = a.photo_url ? { url: a.photo_url, credit: a.photo_credit, link: a.photo_link } : null;
+	const shown = own ?? (a.type_photo ? { url: a.type_photo.url, credit: a.type_photo.credit, link: a.type_photo.link } : null);
+	const host = shown?.link ? (shown.link.match(/^https?:\/\/(?:www\.)?([^/]+)/)?.[1] ?? "") : "";
+	const creditText = !shown
+		? ""
+		: !own
+			? t("panel.typePhoto", { type: a.icao_type ?? a.type_name ?? "" })
+			: shown.credit && host && !host.endsWith(shown.credit)
+				? t("panel.photoBy", { name: shown.credit, site: host })
+				: t("panel.photoFrom", { site: host || (shown.credit ?? "") });
+	const photo = shown ? (
 		<View style={sheet ? s.photoSheet : undefined}>
 			<Image
-				source={{ uri: a.photo_url }}
+				source={{ uri: shown.url }}
 				style={[s.photo, sheet && s.photoRound]}
 				resizeMode="cover"
 				accessibilityLabel={t("panel.photoOf", { aircraft: a.registration ?? a.hex.toUpperCase() })}
 			/>
-			{a.photo_credit ? (
-				<Text
-					style={s.credit}
-					numberOfLines={1}
-					accessibilityRole={a.photo_link ? "link" : undefined}
-					onPress={a.photo_link ? () => Linking.openURL(a.photo_link as string) : undefined}
-				>
-					{t("panel.photoBy", { name: a.photo_credit })}
-				</Text>
-			) : null}
+			<Text
+				style={s.credit}
+				numberOfLines={1}
+				accessibilityRole={shown.link ? "link" : undefined}
+				onPress={shown.link ? () => Linking.openURL(shown.link as string) : undefined}
+			>
+				{creditText}
+			</Text>
 		</View>
 	) : null;
 
@@ -156,7 +165,7 @@ export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFav
 				<View style={s.strip}>
 					<View style={[s.edge, { backgroundColor: edge }]} />
 					<View style={{ flex: 1 }}>
-						<View style={[s.header, !sheet && !a.photo_url && s.headerRoom]}>
+						<View style={[s.header, !sheet && !shown && s.headerRoom]}>
 							<View style={{ flex: 1 }}>
 								<View style={s.titleRow}>
 									<Text style={s.callsign}>{a.callsign ?? a.hex.toUpperCase()}</Text>
@@ -258,7 +267,6 @@ export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFav
 								</View>
 							</View>
 						) : null}
-						{!fromReceiver ? <Text style={s.note}>{t("source.noTrack")}</Text> : null}
 					</View>
 				</View>
 				{sheet ? photo : null}

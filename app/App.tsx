@@ -55,14 +55,14 @@ function Screen() {
 	const shown = applyFilters(bySource, filters);
 	const current = shown.find((a) => a.hex === selected);
 	const receiverCount = base.filter((a) => a.source === "receiver").length;
-	const stored = current?.source === "receiver" && !replay.active;
+	const live = Boolean(current) && !replay.active;
 	const shownTrack = replay.active && selected ? replay.trackOf(selected) : track;
 
-	// track of the selected aircraft (US10), refreshed while it stays selected; only receiver
-	// positions are stored, so network-only aircraft have no track
+	// track of the selected aircraft (US10), refreshed while it stays selected; receiver positions
+	// come from the database, network-only aircraft from the backend's recent trail
 	useEffect(() => {
 		setTrack([]);
-		if (!selected || !stored) return;
+		if (!selected || !live) return;
 		const ctrl = new AbortController();
 		const load = () => fetchTrack(selected, TRACK_MINUTES, ctrl.signal).then(setTrack).catch(() => {});
 		load();
@@ -71,7 +71,7 @@ function Screen() {
 			ctrl.abort();
 			clearInterval(timer);
 		};
-	}, [selected, stored]);
+	}, [selected, live]);
 
 	// only the adsb.fi aircraft in the area shown are received, plus the selected one, the
 	// favourites and, while the military filter is on, military aircraft anywhere
