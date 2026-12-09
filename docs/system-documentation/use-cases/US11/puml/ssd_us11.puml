@@ -1,10 +1,15 @@
 @startuml
 autonumber
-actor "User" as A
+actor "User" as U
 participant "System" as S
 
-A -> S : getWeather(airportCode)
+U -> S : opens the map
 activate S
-S --> A : returns METAR (wind, visibility, observation time)
+S --> U : shows each airport of the region with its flight category and wind
+deactivate S
+
+U -> S : selectAirport(station)
+activate S
+S --> U : shows the latest METAR decoded (wind, visibility, clouds,\ntemperature, QNH, category) and the raw report
 deactivate S
 @enduml

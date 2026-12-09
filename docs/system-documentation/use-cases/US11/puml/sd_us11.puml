@@ -1,0 +1,26 @@
+@startuml
+autonumber
+actor "User" as U
+participant "LiveMap" as M
+participant "useWeather" as H
+participant "api.ts" as Api
+participant "Tracker" as T
+participant "weather.ts\nparseMetars()" as P
+participant "aviationweather.gov" as AW
+
+== every 10 minutes (2 minutes after a failure), inside the collection loop ==
+T -> AW : GET /api/data/metar?ids=LPPR,LPPT,LPFR,LEVX,LEST&format=json
+AW --> T : METAR list
+T -> P : parseMetars(payload)
+P --> T : Metar[] (malformed entries left out)
+T -> T : keep in memory (the last list survives a failed read)
+
+== in the application ==
+H -> Api : fetchWeather() on start and every 10 minutes
+Api -> T : GET /weather
+T --> Api : Metar[]
+Api --> H : metars
+H --> M : stations: category colour, wind arrow, label
+U -> M : selects a station
+M --> U : WeatherCard: wind, visibility, clouds, temperature,\nQNH, category, raw METAR; outdated after 2 h
+@enduml
