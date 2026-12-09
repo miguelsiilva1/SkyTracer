@@ -2,10 +2,12 @@
  * Aircraft panel laid out as an ATC flight progress strip (US07): callsign and identification,
  * route (US03), live values in ruled boxes; the photo with its credit (US04) comes first on wide
  * screens and after the strip in the bottom sheet. The values keep updating with every WebSocket message.
+ * The star next to the callsign saves the aircraft or the flight as a favourite (US19).
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Image, Linking, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { altitudeColor } from "../altitude";
+import type { FavouriteKind } from "../favourites";
 import { floating, font, type Palette, radius, size, space } from "../theme";
 import { type MessageKey, useT } from "../i18n";
 import { useTheme } from "../ThemeContext";
@@ -34,13 +36,15 @@ function WithNetworkLink({ text, linkStyle }: { text: string; linkStyle: object 
 interface AircraftPanelProps {
 	aircraft: LiveAircraft;
 	onClose: () => void;
+	isFavourite: (aircraft: LiveAircraft, kind: FavouriteKind) => boolean;
+	onFavourite: (aircraft: LiveAircraft, kind: FavouriteKind) => void; // saves or removes
 	/** In the bottom sheet (narrow screens): the strip comes before the photo, so it shows when half open. */
 	sheet?: boolean;
 	onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
 	scrollable?: boolean;
 }
 
-export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onScroll, scrollable = true }: AircraftPanelProps) {
+export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFavourite, sheet = false, onScroll, scrollable = true }: AircraftPanelProps) {
 	const { c } = useTheme();
 	const { t } = useT();
 	const s = useMemo(() => makeStyles(c), [c]);
@@ -49,6 +53,10 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 	const edge = altitudeColor(a.altitude_ft, a.on_ground);
 	const climbing = a.vert_rate_fpm !== null && Math.abs(a.vert_rate_fpm) >= 300;
 	const fromReceiver = a.source === "receiver";
+	const savedAircraft = isFavourite(a, "aircraft");
+	const savedFlight = isFavourite(a, "flight");
+	const [choosing, setChoosing] = useState(false); // the aircraft or flight choice under the header
+	useEffect(() => setChoosing(false), [a.hex]);
 	const x = a.extra;
 	const extras: { label: string; value: string; unit?: string }[] = x
 		? [
@@ -73,6 +81,19 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 				{unit && value !== "—" ? <Text style={s.unit}> {unit}</Text> : null}
 			</Text>
 		</View>
+	);
+
+	// a render function, not a component: elements keep their identity across updates
+	const favouriteOption = (kind: FavouriteKind, on: boolean, title: string, value: string, hint: string) => (
+		<Pressable key={kind} onPress={() => onFavourite(a, kind)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={s.option}>
+			<View style={[s.check, on && s.checkOn]}>{on ? <Text style={s.tick}>✓</Text> : null}</View>
+			<View style={{ flex: 1 }}>
+				<Text style={s.optionTitle}>
+					{title} <Text style={s.optionValue}>{value}</Text>
+				</Text>
+				<Text style={s.optionHint}>{hint}</Text>
+			</View>
+		</Pressable>
 	);
 
 	const photo = a.photo_url ? (
@@ -111,13 +132,31 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 					<View style={{ flex: 1 }}>
 						<View style={[s.header, !sheet && !a.photo_url && s.headerRoom]}>
 							<View style={{ flex: 1 }}>
-								<Text style={s.callsign}>{a.callsign ?? a.hex.toUpperCase()}</Text>
+								<View style={s.titleRow}>
+									<Text style={s.callsign}>{a.callsign ?? a.hex.toUpperCase()}</Text>
+									<Pressable
+										onPress={() => setChoosing(!choosing)}
+										accessibilityRole="button"
+										accessibilityLabel={t("fav.save")}
+										accessibilityState={{ expanded: choosing, selected: savedAircraft || savedFlight }}
+										style={(state) => [s.star, (state as { hovered?: boolean }).hovered && s.starHover]}
+									>
+										<Text style={[s.starText, (savedAircraft || savedFlight) && s.starOn]}>{savedAircraft || savedFlight ? "★" : "☆"}</Text>
+									</Pressable>
+								</View>
 								<Text style={s.identity}>
 									{[a.registration, a.type_name ?? a.icao_type].filter(Boolean).join("  ") || t("panel.notIdentified")}
 								</Text>
 								{a.airline_name || a.operator ? <Text style={s.operator}>{a.airline_name ?? a.operator}</Text> : null}
 							</View>
 						</View>
+
+						{choosing ? (
+							<View style={s.favourites}>
+								{favouriteOption("aircraft", savedAircraft, t("fav.aircraft"), [a.registration, a.type_name ?? a.icao_type].filter(Boolean).join("  ") || a.hex.toUpperCase(), t("fav.aircraft.hint"))}
+								{a.callsign ? favouriteOption("flight", savedFlight, t("fav.flight"), a.callsign, t("fav.flight.hint")) : null}
+							</View>
+						) : null}
 
 						<View style={[s.source, fromReceiver ? s.sourceReceiver : s.sourceNetwork]}>
 							<View style={[s.mark, fromReceiver ? { backgroundColor: c.text } : s.markOutline]} />
@@ -217,6 +256,19 @@ const makeStyles = (c: Palette) =>
 		edge: { width: 4, marginVertical: space[3], borderRadius: 2 },
 		header: { flexDirection: "row", alignItems: "flex-start", padding: space[3] },
 		headerRoom: { paddingRight: space[6] + space[4] }, // clear of the close button when there is no photo
+		titleRow: { flexDirection: "row", alignItems: "center", gap: space[2] },
+		star: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+		starHover: { backgroundColor: c.surfaceSunk },
+		starText: { fontSize: size.lg, lineHeight: size.lg + 4, color: c.textMuted },
+		starOn: { color: c.blue },
+		favourites: { marginHorizontal: space[3], marginBottom: space[3], padding: space[2], gap: space[1], borderRadius: radius.md, backgroundColor: c.surfaceSunk },
+		option: { flexDirection: "row", alignItems: "flex-start", gap: space[2], padding: space[1] },
+		check: { width: 14, height: 14, marginTop: 2, borderWidth: 1, borderColor: c.textMuted, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
+		checkOn: { backgroundColor: c.text, borderColor: c.text },
+		tick: { fontSize: 10, lineHeight: 12, color: c.surface, fontWeight: "700" },
+		optionTitle: { fontFamily: font.text, fontSize: size.sm, color: c.text },
+		optionValue: { fontFamily: font.code, fontSize: size.sm, fontWeight: "700", color: c.text },
+		optionHint: { fontFamily: font.text, fontSize: size.xs, color: c.textMuted },
 		callsign: { fontFamily: font.code, fontSize: size.xl, fontWeight: "700", color: c.text, letterSpacing: 1 },
 		identity: { fontFamily: font.text, fontSize: size.sm, color: c.text, marginTop: space[1] },
 		operator: { fontFamily: font.text, fontSize: size.sm, color: c.textMuted, marginTop: 2 },

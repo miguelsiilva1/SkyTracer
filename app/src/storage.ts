@@ -1,7 +1,7 @@
 import Storage from "expo-sqlite/kv-store";
 
 /**
- * Settings kept on the device (theme, language, alerts). On Android and iOS a small key-value
+ * Settings kept on the device (theme, language, favourites). On Android and iOS a small key-value
  * store in SQLite, read synchronously so the first render already uses the saved settings.
  */
 export function load(key: string): string | null {

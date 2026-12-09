@@ -16,10 +16,11 @@ export interface Filters {
 	query: string;
 	altitude: AltitudeBand;
 	emergency: boolean;
+	military: boolean; // adsb.fi database flag
 	withRoute: boolean;
 }
 
-export const NO_FILTERS: Filters = { query: "", altitude: "all", emergency: false, withRoute: false };
+export const NO_FILTERS: Filters = { query: "", altitude: "all", emergency: false, military: false, withRoute: false };
 
 const EMERGENCY_SQUAWKS = new Set(["7500", "7600", "7700"]);
 const HEX = /^[0-9a-f]{6}$/;
@@ -61,6 +62,7 @@ export function applyFilters(list: LiveAircraft[], f: Filters): LiveAircraft[] {
 	return list.filter((a) => {
 		if (!inBand(a, f.altitude)) return false;
 		if (f.emergency && !(a.squawk && EMERGENCY_SQUAWKS.has(a.squawk))) return false;
+		if (f.military && !a.military) return false;
 		if (f.withRoute && !(a.origin_icao || a.origin_iata || a.dest_icao || a.dest_iata)) return false;
 		if (words.length) {
 			const fields = searchable(a);
@@ -71,5 +73,5 @@ export function applyFilters(list: LiveAircraft[], f: Filters): LiveAircraft[] {
 }
 
 export function isFiltering(f: Filters): boolean {
-	return keywords(f.query).length > 0 || f.altitude !== "all" || f.emergency || f.withRoute;
+	return keywords(f.query).length > 0 || f.altitude !== "all" || f.emergency || f.military || f.withRoute;
 }

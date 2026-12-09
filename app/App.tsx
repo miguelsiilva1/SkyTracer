@@ -3,13 +3,13 @@ import { useEffect, useState } from "react";
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchTrack } from "./src/api";
-import { useAlerts } from "./src/alerts";
+import { useFavourites } from "./src/favourites";
 import { applyFilters, type Filters, NO_FILTERS } from "./src/filters";
 import AircraftPanel from "./src/components/AircraftPanel";
 import AircraftSheet from "./src/components/AircraftSheet";
 import Legend from "./src/components/Legend";
 import LiveMap, { type MapFocus } from "./src/components/LiveMap";
-import { AlertToasts, useDescribeAlert } from "./src/components/Alerts";
+import { AlertToasts, useDescribeAlert } from "./src/components/Favourites";
 import ReplayBar from "./src/components/ReplayBar";
 import TopBar, { type SourceFilter } from "./src/components/TopBar";
 import { TRACK_MINUTES, TRACK_REFRESH_MS } from "./src/config";
@@ -46,8 +46,8 @@ function Screen() {
 	const { width } = useWindowDimensions();
 	const wide = width >= WIDE;
 	const replay = useReplay();
-	// alerts (US13) follow the live airspace only, not the replay
-	const alerts = useAlerts(aircraft, !replay.active, useDescribeAlert());
+	// favourites (US19) and their alerts (US13) follow the live airspace only, not the replay
+	const favourites = useFavourites(aircraft, !replay.active, useDescribeAlert());
 
 	// during a replay (US12) the map shows the stored airspace instead of the live one
 	const base = replay.active ? replay.aircraft : aircraft;
@@ -73,9 +73,10 @@ function Screen() {
 		};
 	}, [selected, stored]);
 
-	// only the adsb.fi aircraft in the area shown are received, plus the selected one and those the
-	// alerts need anywhere (emergencies, military if enabled, the watch list)
-	const { military, watch } = alerts.settings;
+	// only the adsb.fi aircraft in the area shown are received, plus the selected one, the
+	// favourites and, while the military filter is on, military aircraft anywhere
+	const { military } = filters;
+	const { watch } = favourites;
 	useEffect(() => {
 		if (bbox) setView({ bbox, keep: selected ? [selected] : [], military, watch });
 	}, [bbox, selected, military, watch, setView]);
@@ -114,8 +115,7 @@ function Screen() {
 				compact={!wide}
 				replayAt={replay.at}
 				onReplay={() => replay.start(Date.now() - 60 * 60_000)}
-				alertSettings={alerts.settings}
-				onAlertSettings={alerts.setSettings}
+				favourites={favourites}
 				coverage={{ settings: coverageSettings, ...coverage }}
 				onCoverage={setCoverageSettings}
 			/>
@@ -135,7 +135,7 @@ function Screen() {
 					{wide && !current && !metar ? <Legend showSources={base.length > receiverCount} floating /> : null}
 					{current && wide ? (
 						<View style={styles.side}>
-							<AircraftPanel aircraft={current} onClose={() => setSelected(null)} />
+							<AircraftPanel aircraft={current} onClose={() => setSelected(null)} isFavourite={favourites.isSaved} onFavourite={favourites.toggle} />
 						</View>
 					) : null}
 					{metar && wide ? (
@@ -145,9 +145,9 @@ function Screen() {
 					) : null}
 					{!replay.active ? (
 						<AlertToasts
-							alerts={alerts.alerts}
+							alerts={favourites.alerts}
 							compact={!wide}
-							onDismiss={alerts.dismiss}
+							onDismiss={favourites.dismiss}
 							onPick={(hex) => {
 								const a = aircraft.find((x) => x.hex === hex);
 								if (a) pick(a);
@@ -177,7 +177,15 @@ function Screen() {
 				{current && !wide ? (
 					<AircraftSheet onClose={() => setSelected(null)}>
 						{(close, onScroll, scrollable) => (
-							<AircraftPanel aircraft={current} onClose={close} sheet onScroll={onScroll} scrollable={scrollable} />
+							<AircraftPanel
+								aircraft={current}
+								onClose={close}
+								isFavourite={favourites.isSaved}
+								onFavourite={favourites.toggle}
+								sheet
+								onScroll={onScroll}
+								scrollable={scrollable}
+							/>
 						)}
 					</AircraftSheet>
 				) : null}
