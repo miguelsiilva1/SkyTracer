@@ -1,5 +1,5 @@
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchTrack } from "./src/api";
@@ -75,8 +75,10 @@ function Screen() {
 
 	// during a replay (US12) the map shows the stored airspace instead of the live one
 	const base = replay.active ? replay.aircraft : aircraft;
-	const bySource = sources === "all" ? base : base.filter((a) => a.source === "receiver");
-	const shown = applyFilters(bySource, filters);
+	const shown = useMemo(
+		() => applyFilters(sources === "all" ? base : base.filter((a) => a.source === "receiver"), filters),
+		[base, sources, filters],
+	);
 	const current = shown.find((a) => a.hex === selected);
 	const open3d = CESIUM_ION_TOKEN && !replay.active ? (hex: string) => setView3d(hex) : undefined;
 	const receiverCount = base.filter((a) => a.source === "receiver").length;
@@ -84,6 +86,9 @@ function Screen() {
 	const shownTrack = replay.active && selected ? replay.trackOf(selected) : track;
 	const in3d = Boolean(view3d) && !replay.active;
 	const info = in3d ? aircraft.find((a) => a.hex === info3d) : undefined;
+	// the map is hidden under the 3D view, so it keeps its last airspace instead of redrawing every update
+	const mapAircraft = useRef(shown);
+	if (!in3d) mapAircraft.current = shown;
 
 	// track of the selected aircraft (US10), refreshed while it stays selected; receiver positions
 	// come from the database, network-only aircraft from the backend's recent trail
@@ -161,7 +166,7 @@ function Screen() {
 			<View style={styles.body}>
 				<View style={styles.map}>
 					<LiveMap
-						aircraft={shown}
+						aircraft={mapAircraft.current}
 						selectedHex={selected}
 						track={shownTrack}
 						coverage={coverage.data}

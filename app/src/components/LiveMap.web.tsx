@@ -123,7 +123,9 @@ function addOverlay(m: MapLibre, c: Palette, theme: ThemeName, particles: HTMLCa
 	if (!m.hasImage("wind")) m.addImage("wind", windIcon(), { sdf: true, pixelRatio: 2 });
 	m.addSource("coverage", { type: "geojson", data: EMPTY });
 	m.addSource("wx-field", { type: "image", url: BLANK, coordinates: NOWHERE });
-	m.addSource("wx-particles", { type: "canvas", canvas: particles, coordinates: NOWHERE, animate: true });
+	// not animated: the particles tell the map when they have drawn (see WindParticles.onFrame), so
+	// the map is repainted at their rate instead of on every screen refresh
+	m.addSource("wx-particles", { type: "canvas", canvas: particles, coordinates: NOWHERE, animate: false });
 	m.addSource("weather", { type: "geojson", data: EMPTY });
 	m.addSource("route", { type: "geojson", data: EMPTY });
 	m.addSource("track", { type: "geojson", data: EMPTY });
@@ -198,10 +200,18 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 			src.setCoordinates(particles.fit(m));
 			particles.start();
 		});
+		// copy the new particles into the map's texture and repaint once
+		particles.onFrame = () => {
+			const src = m.getSource("wx-particles") as CanvasSource | undefined;
+			if (!src) return;
+			src.play();
+			src.pause();
+		};
 		m.on("mouseenter", pickable, () => (m.getCanvas().style.cursor = "pointer"));
 		m.on("mouseleave", pickable, () => (m.getCanvas().style.cursor = ""));
 		map.current = m;
 		return () => {
+			particles.onFrame = null;
 			particles.stop();
 			m.remove();
 		};
@@ -214,15 +224,26 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 		m.setStyle(mapStyles[name]);
 	}, [name]);
 
+	// each source is updated only when its own data changes
 	useEffect(() => {
 		const m = map.current;
 		if (!m || !overlay || !m.getSource("aircraft")) return;
 		(m.getSource("aircraft") as GeoJSONSource).setData(aircraftFeatures(aircraft));
+	}, [overlay, aircraft]);
+
+	useEffect(() => {
+		const m = map.current;
+		if (!m || !overlay || !m.getLayer("selected")) return;
 		m.setFilter("selected", ["==", ["get", "hex"], selectedHex ?? ""]);
-		const live = aircraft.find((a) => a.hex === selectedHex);
+	}, [overlay, selectedHex]);
+
+	const live = selectedHex ? aircraft.find((a) => a.hex === selectedHex) : undefined;
+	useEffect(() => {
+		const m = map.current;
+		if (!m || !overlay || !m.getSource("track")) return;
 		(m.getSource("track") as GeoJSONSource).setData(selectedHex ? trackFeatures(track, live) : EMPTY);
 		(m.getSource("route") as GeoJSONSource).setData(routeFeatures(live));
-	}, [overlay, aircraft, selectedHex, track]);
+	}, [overlay, selectedHex, live, track]);
 
 	useEffect(() => {
 		const m = map.current;
@@ -252,11 +273,9 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 		m.setLayoutProperty("wx-particles", "visibility", on ? "visible" : "none");
 		if (on) {
 			src.setCoordinates(particles.fit(m));
-			src.play();
 			particles.start();
 		} else {
 			particles.stop();
-			src.pause();
 		}
 	}, [overlay, wxGrid, wxLayer, wxParticles, name, particles]);
 

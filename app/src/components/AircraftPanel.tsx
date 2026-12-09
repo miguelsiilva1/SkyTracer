@@ -101,8 +101,9 @@ export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFav
 			].filter((e) => e.value !== "—")
 		: [];
 
-	const Box = ({ i, label, value, unit, code, tint }: { i: number; label: string; value: string; unit?: string; code?: boolean; tint?: string }) => (
-		<View style={[s.box, i % 2 === 0 && s.boxLeft, i >= 6 && s.boxLast]}>
+	// a render function, not a component, like favouriteOption below: the boxes are not rebuilt on every update
+	const box = ({ i, label, value, unit, code, tint }: { i: number; label: string; value: string; unit?: string; code?: boolean; tint?: string }) => (
+		<View key={i} style={[s.box, i % 2 === 0 && s.boxLeft, i >= 6 && s.boxLast]}>
 			<Text style={s.label}>{label}</Text>
 			<Text style={[code ? s.code : s.value, tint ? { color: tint } : null]}>
 				{value}
@@ -248,19 +249,19 @@ export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFav
 						) : null}
 
 						<View style={s.grid}>
-							<Box i={0} label={t("panel.altitude")} value={a.on_ground ? t("panel.onGround") : num(a.altitude_ft)} unit="ft" tint={edge} />
-							<Box i={1} label={t("panel.groundSpeed")} value={num(a.speed_kt)} unit="kt" />
-							<Box i={2} label={t("panel.track")} value={a.track_deg === null ? "—" : `${Math.round(a.track_deg)}°`} />
-							<Box
-								i={3}
-								label={climbing ? t(a.vert_rate_fpm! > 0 ? "panel.climbing" : "panel.descending") : t("panel.verticalRate")}
-								value={num(a.vert_rate_fpm)}
-								unit="ft/min"
-							/>
-							<Box i={4} label={t("panel.squawk")} value={a.squawk ?? "—"} code tint={emergency ? c.danger : undefined} />
-							<Box i={5} label={t("panel.icao")} value={a.hex.toUpperCase()} code />
-							<Box i={6} label={t("panel.signal")} value={fromReceiver ? num(a.rssi_dbfs, 1) : "—"} unit="dBFS" />
-							<Box i={7} label={t("panel.positionFrom")} value={a.mlat ? "MLAT" : "ADS-B"} />
+							{box({ i: 0, label: t("panel.altitude"), value: a.on_ground ? t("panel.onGround") : num(a.altitude_ft), unit: "ft", tint: edge })}
+							{box({ i: 1, label: t("panel.groundSpeed"), value: num(a.speed_kt), unit: "kt" })}
+							{box({ i: 2, label: t("panel.track"), value: a.track_deg === null ? "—" : `${Math.round(a.track_deg)}°` })}
+							{box({
+								i: 3,
+								label: climbing ? t(a.vert_rate_fpm! > 0 ? "panel.climbing" : "panel.descending") : t("panel.verticalRate"),
+								value: num(a.vert_rate_fpm),
+								unit: "ft/min",
+							})}
+							{box({ i: 4, label: t("panel.squawk"), value: a.squawk ?? "—", code: true, tint: emergency ? c.danger : undefined })}
+							{box({ i: 5, label: t("panel.icao"), value: a.hex.toUpperCase(), code: true })}
+							{box({ i: 6, label: t("panel.signal"), value: fromReceiver ? num(a.rssi_dbfs, 1) : "—", unit: "dBFS" })}
+							{box({ i: 7, label: t("panel.positionFrom"), value: a.mlat ? "MLAT" : "ADS-B" })}
 						</View>
 
 						{extras.length ? (

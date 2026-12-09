@@ -34,6 +34,10 @@ const GEOID_M = 55;
 const FT = 0.3048;
 /** A tap this close to an aircraft on the screen picks it: the models are small for a finger. */
 const PICK_PX = 32;
+/** Frames drawn a second. */
+const TARGET_FPS = 30;
+/** Detail of the 3D tiles: larger is coarser and lighter (Cesium's default is 16). */
+const TILE_DETAIL_PX = 24;
 /** Distance of the camera from the aircraft while it follows the phone's orientation. */
 const GYRO_RANGE_M = 260;
 /** Share of the way to the new orientation taken on each reading, to steady the sensor noise. */
@@ -186,7 +190,12 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 					fullscreenButton: false,
 					infoBox: false,
 					selectionIndicator: false,
+					// a steady 30 frames a second is smooth for aircraft and halves the work of following the
+					// screen; FXAA smooths edges at a small part of the cost of 4× multisampling
+					targetFrameRate: TARGET_FPS,
+					msaaSamples: 1,
 				});
+				v.scene.postProcessStages.fxaa.enabled = true;
 				viewer.current = v;
 				v.scene.skyAtmosphere.show = true;
 				v.clock.shouldAnimate = true;
@@ -216,7 +225,10 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 				// the aircraft and the camera start at once; the 3D tiles stream in as soon as they are set up
 				setState("ready");
 				// Google tiles may only be shown with the Google geocoder; this view has no geocoder at all
-				const tiles = await C.createGooglePhotorealistic3DTileset({ onlyUsingWithGoogleGeocoder: true });
+				const tiles = await C.createGooglePhotorealistic3DTileset(
+					{ onlyUsingWithGoogleGeocoder: true },
+					{ maximumScreenSpaceError: TILE_DETAIL_PX },
+				);
 				if (cancelled || v.isDestroyed()) return;
 				v.scene.primitives.add(tiles);
 			})
@@ -309,7 +321,11 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 			const hpr = new C.HeadingPitchRoll(C.Math.toRadians((a.track_deg ?? 0) - 90), pitch, 0);
 			tr.orientation.addSample(when, C.Transforms.headingPitchRollQuaternion(where, hpr));
 			tr.entity.model.heightReference = a.on_ground ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE;
-			if (!isSelected) tr.entity.label.text = trafficLabel(a, distanceKm(selected, a));
+			if (!isSelected) {
+				// a new text makes Cesium draw the label again, so it is set only when it changes
+				const text = trafficLabel(a, distanceKm(selected, a));
+				if (tr.entity.label.text?.getValue() !== text) tr.entity.label.text = text;
+			}
 			if (isSelected && !v.trackedEntity && !gyroOn.current) {
 				// chase camera: the offset is in the aircraft's own frame (nose along +x), behind and above it
 				tr.entity.trackingReferenceFrame = C.TrackingReferenceFrame.INERTIAL;
