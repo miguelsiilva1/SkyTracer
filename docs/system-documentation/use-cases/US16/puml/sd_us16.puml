@@ -1,0 +1,33 @@
+@startuml
+autonumber
+actor "User" as U
+participant "AircraftPanel" as P
+participant "App" as App
+participant "View3D" as V
+participant "CesiumJS" as C
+participant "Cesium ion /\nGoogle 3D Tiles" as Ion
+participant "useLiveAircraft" as L
+participant "Tracker" as T
+
+U -> P : "3D view"
+P -> App : onView3d(hex)
+App -> V : hex, live aircraft, track
+V -> C : load CesiumJS (first use only)
+V -> C : new Viewer(globe off, widgets off)
+C -> Ion : createGooglePhotorealistic3DTileset()
+Ion --> C : 3D tiles (streamed as the camera moves)
+V -> C : add the flown track as a polyline
+
+loop every WebSocket message
+  T -> L : live aircraft
+  L --> App : aircraft[]
+  App -> V : aircraft[]
+  V -> V : keep the selected aircraft and up to 40 within 60 km
+  V -> C : addSample(time, position, orientation) per aircraft
+  C --> U : models move between samples, 4 s behind real time;\ncamera follows behind the selected aircraft
+end
+
+U -> V : "Close 3D"
+V -> C : destroy viewer
+V --> App : onClose()
+@enduml

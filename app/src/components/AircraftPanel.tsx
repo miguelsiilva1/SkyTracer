@@ -67,9 +67,11 @@ interface AircraftPanelProps {
 	sheet?: boolean;
 	onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
 	scrollable?: boolean;
+	/** Opens the 3D view of the aircraft (US16); absent when the 3D view is not available. */
+	onView3d?: () => void;
 }
 
-export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFavourite, sheet = false, onScroll, scrollable = true }: AircraftPanelProps) {
+export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFavourite, sheet = false, onScroll, scrollable = true, onView3d }: AircraftPanelProps) {
 	const { c } = useTheme();
 	const { t } = useT();
 	const s = useMemo(() => makeStyles(c), [c]);
@@ -191,6 +193,16 @@ export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFav
 								{favouriteOption("aircraft", savedAircraft, t("fav.aircraft"), [a.registration, a.type_name ?? a.icao_type].filter(Boolean).join("  ") || a.hex.toUpperCase(), t("fav.aircraft.hint"))}
 								{a.callsign ? favouriteOption("flight", savedFlight, t("fav.flight"), a.callsign, t("fav.flight.hint")) : null}
 							</View>
+						) : null}
+
+						{onView3d ? (
+							<Pressable
+								accessibilityRole="button"
+								onPress={onView3d}
+								style={(state) => [s.view3d, (state as { hovered?: boolean }).hovered && { opacity: 0.85 }]}
+							>
+								<Text style={s.view3dText}>{t("view3d.open")}</Text>
+							</Pressable>
 						) : null}
 
 						<View style={[s.source, fromReceiver ? s.sourceReceiver : s.sourceNetwork]}>
@@ -355,6 +367,16 @@ const makeStyles = (c: Palette) =>
 		wxCatText: { fontFamily: font.text, fontSize: size.xs, fontWeight: "700", color: "#FFFFFF" },
 		wxLine: { fontFamily: font.code, fontSize: size.xs, color: c.textMuted },
 		wxOld: { color: c.warning },
+		view3d: {
+			alignSelf: "stretch",
+			alignItems: "center",
+			marginHorizontal: space[3],
+			marginBottom: space[3],
+			paddingVertical: space[2],
+			borderRadius: radius.md,
+			backgroundColor: c.blue,
+		},
+		view3dText: { fontFamily: font.text, fontSize: size.sm, fontWeight: "700", color: c.surface },
 		noRoute: {
 			fontFamily: font.text,
 			fontSize: size.sm,

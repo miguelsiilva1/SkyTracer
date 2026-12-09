@@ -1,5 +1,5 @@
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchTrack } from "./src/api";
@@ -7,12 +7,13 @@ import { useFavourites } from "./src/favourites";
 import { applyFilters, type Filters, NO_FILTERS } from "./src/filters";
 import AircraftPanel from "./src/components/AircraftPanel";
 import AircraftSheet from "./src/components/AircraftSheet";
+import View3D from "./src/components/View3D";
 import Legend from "./src/components/Legend";
 import LiveMap, { type MapFocus } from "./src/components/LiveMap";
 import { AlertToasts, useDescribeAlert } from "./src/components/Favourites";
 import ReplayBar from "./src/components/ReplayBar";
 import TopBar, { type SourceFilter } from "./src/components/TopBar";
-import { TRACK_MINUTES, TRACK_REFRESH_MS } from "./src/config";
+import { CESIUM_ION_TOKEN, TRACK_MINUTES, TRACK_REFRESH_MS } from "./src/config";
 import { useAppFonts } from "./src/fonts";
 import { LanguageProvider } from "./src/i18n";
 import { ThemeProvider, useTheme } from "./src/ThemeContext";
@@ -35,6 +36,20 @@ function Screen() {
 	const [bbox, setBbox] = useState<[number, number, number, number] | null>(null);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [track, setTrack] = useState<TrackPoint[]>([]);
+	// aircraft shown in the 3D view (US16); the web app also opens it from a "?view3d=" link
+	const [view3d, setView3d] = useState<string | null>(() => {
+		if (Platform.OS !== "web" || !CESIUM_ION_TOKEN) return null;
+		const hex = new URLSearchParams(window.location.search).get("view3d");
+		return hex && /^[0-9a-f]{6}$/i.test(hex) ? hex.toLowerCase() : null;
+	});
+	const closeView3d = useCallback(() => {
+		setView3d(null);
+		if (Platform.OS === "web" && window.location.search) window.history.replaceState(null, "", window.location.pathname);
+	}, []);
+	// the aircraft in the 3D view is also the selected one, so its track is loaded
+	useEffect(() => {
+		if (view3d) setSelected(view3d);
+	}, [view3d]);
 	const [sources, setSources] = useState<SourceFilter>("all");
 	const [filters, setFilters] = useState<Filters>(NO_FILTERS);
 	const [focus, setFocus] = useState<MapFocus | null>(null);
@@ -54,6 +69,7 @@ function Screen() {
 	const bySource = sources === "all" ? base : base.filter((a) => a.source === "receiver");
 	const shown = applyFilters(bySource, filters);
 	const current = shown.find((a) => a.hex === selected);
+	const open3d = CESIUM_ION_TOKEN && !replay.active ? (hex: string) => setView3d(hex) : undefined;
 	const receiverCount = base.filter((a) => a.source === "receiver").length;
 	const live = Boolean(current) && !replay.active;
 	const shownTrack = replay.active && selected ? replay.trackOf(selected) : track;
@@ -135,7 +151,13 @@ function Screen() {
 					{wide && !current && !metar ? <Legend showSources={base.length > receiverCount} floating /> : null}
 					{current && wide ? (
 						<View style={styles.side}>
-							<AircraftPanel aircraft={current} onClose={() => setSelected(null)} isFavourite={favourites.isSaved} onFavourite={favourites.toggle} />
+							<AircraftPanel
+								aircraft={current}
+								onClose={() => setSelected(null)}
+								isFavourite={favourites.isSaved}
+								onFavourite={favourites.toggle}
+								onView3d={open3d && (() => open3d(current.hex))}
+							/>
 						</View>
 					) : null}
 					{metar && wide ? (
@@ -171,6 +193,7 @@ function Screen() {
 					) : null}
 				</View>
 
+				{view3d && !replay.active ? <View3D hex={view3d} aircraft={aircraft} track={selected === view3d ? track : []} onClose={closeView3d} /> : null}
 				{metar && !wide ? (
 					<AircraftSheet onClose={() => setStation(null)}>{() => <WeatherCard metar={metar} onClose={() => setStation(null)} sheet />}</AircraftSheet>
 				) : null}
@@ -182,6 +205,7 @@ function Screen() {
 								onClose={close}
 								isFavourite={favourites.isSaved}
 								onFavourite={favourites.toggle}
+								onView3d={open3d && (() => open3d(current.hex))}
 								sheet
 								onScroll={onScroll}
 								scrollable={scrollable}

@@ -30,6 +30,8 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npm run build:web
+        env:
+          EXPO_PUBLIC_CESIUM_ION_TOKEN: ${{ vars.CESIUM_ION_TOKEN }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app/dist
