@@ -1,5 +1,5 @@
 import { API_URL } from "./config";
-import type { Coverage, KnownAircraft, Metar, ReplayWindow, TrackPoint } from "./types";
+import type { Coverage, KnownAircraft, Metar, ReplayWindow, TrackPoint, WeatherGrid } from "./types";
 
 export async function fetchTrack(hex: string, minutes: number, signal?: AbortSignal): Promise<TrackPoint[]> {
 	const resp = await fetch(`${API_URL}/aircraft/${hex}/track?minutes=${minutes}`, { signal });
@@ -43,5 +43,12 @@ export async function fetchWeather(signal?: AbortSignal, ids?: string[]): Promis
 	const query = ids?.length ? `?ids=${ids.map(encodeURIComponent).join(",")}` : "";
 	const resp = await fetch(`${API_URL}/weather${query}`, { signal });
 	if (!resp.ok) throw new Error(`weather: HTTP ${resp.status}`);
+	return resp.json();
+}
+
+/** Temperature, humidity, precipitation and wind over an area (west, south, east, north). */
+export async function fetchWeatherGrid(bbox: [number, number, number, number], signal?: AbortSignal): Promise<WeatherGrid> {
+	const resp = await fetch(`${API_URL}/weather/grid?bbox=${bbox.map((v) => v.toFixed(3)).join(",")}`, { signal });
+	if (!resp.ok) throw new Error(`weather grid: HTTP ${resp.status}`);
 	return resp.json();
 }

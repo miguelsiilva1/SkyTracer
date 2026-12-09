@@ -23,6 +23,7 @@ import { hasExtra, NETWORK_NAME, type NetworkAircraft, parseNetwork } from "./ne
 import { inList, Supabase } from "./supabase";
 import { Trails } from "./trails";
 import { type Metar, METAR_STATIONS, METAR_URL, MetarCache, metarUrl, parseMetars, STATION_ID } from "./weather";
+import { parseBBox, WeatherGrid } from "./weatherGrid";
 
 const ADSBDB_URL = "https://api.adsbdb.com/v0";
 const PLANESPOTTERS_URL = "https://api.planespotters.net/pub/photos";
@@ -56,11 +57,13 @@ export class Tracker {
 	private metars: Metar[] = [];
 	private nextMetarRead = 0;
 	private readonly metarCache = new MetarCache();
+	private readonly weatherGrid: WeatherGrid;
 	private readonly trails = new Trails();
 	private coverageGrid: { at: number; rows: Promise<CoverageCell[]> } | null = null;
 
 	constructor(private readonly cfg: Config) {
 		this.db = new Supabase(this.cfg.supabaseUrl, this.cfg.supabaseKey);
+		this.weatherGrid = new WeatherGrid(this.cfg.userAgent);
 		this.collector = new Collector({
 			positionMinIntervalMs: this.cfg.positionMinIntervalMs,
 			snapshotIntervalMs: this.cfg.flushIntervalMs,
@@ -467,6 +470,12 @@ export class Tracker {
 			if (!ids.length || ids.length > MAX_WEATHER_IDS || !ids.every((id) => STATION_ID.test(id)))
 				return invalid(`ids must be 1 to ${MAX_WEATHER_IDS} ICAO airport codes separated by commas`);
 			return this.weatherFor(ids, now);
+		}
+
+		if (path === "/weather/grid") {
+			const bbox = parseBBox(url.searchParams.get("bbox"));
+			if (!bbox) return invalid("bbox must be west,south,east,north in degrees");
+			return Response.json(await this.weatherGrid.get(bbox, now));
 		}
 
 		if (path === "/coverage") {

@@ -1,7 +1,8 @@
 /**
  * Live map for Android and iOS (MapLibre Native), with the same base maps, layers and behaviour
  * as the web map: aircraft rotated by their track and coloured by altitude (US06), the selected
- * aircraft with a ring and its track (US10), the receiver coverage (US17) and the theme tint of the base map.
+ * aircraft with a ring and its track (US10), the receiver coverage (US17), the weather layer (a colour
+ * field and wind arrows) and the theme tint of the base map.
  */
 import { Camera, type CameraRef, GeoJSONSource, Images, Layer, type LayerProps, Map, type MapRef } from "@maplibre/maplibre-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +23,9 @@ import {
 	trackFeatures,
 	weatherFeatures,
 	weatherLayers,
+	wxArrowFeatures,
+	wxFieldFeatures,
+	wxNativeLayers,
 } from "./mapData";
 
 export type { LiveMapProps, MapFocus } from "./mapData";
@@ -62,7 +66,7 @@ function useBaseMap(name: ThemeName, c: Palette): Style | null {
 	}, [raw, name, c]);
 }
 
-export default function LiveMap({ aircraft, selectedHex, track, coverage, weather, onSelectStation, focus, onViewport, onSelect }: LiveMapProps) {
+export default function LiveMap({ aircraft, selectedHex, track, coverage, weather, wx, onSelectStation, focus, onViewport, onSelect }: LiveMapProps) {
 	const { name, c } = useTheme();
 	const style = useBaseMap(name, c);
 	const map = useRef<MapRef>(null);
@@ -72,6 +76,11 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 	const coverageData = useMemo(() => coverageFeatures(coverage), [coverage]);
 	const weatherSpecs = useMemo(() => weatherLayers(c), [c]);
 	const weatherData = useMemo(() => weatherFeatures(weather), [weather]);
+	const wxGrid = wx?.grid ?? null;
+	const wxLayer = wx?.settings.layer ?? "off";
+	const wxSpecs = useMemo(() => wxNativeLayers(c), [c]);
+	const wxField = useMemo(() => wxFieldFeatures(wxGrid, wxLayer === "off" ? null : wxLayer), [wxGrid, wxLayer]);
+	const wxWind = useMemo(() => (wxLayer === "off" || !wx?.settings.particles ? EMPTY : wxArrowFeatures(wxGrid)), [wxGrid, wxLayer, wx?.settings.particles]);
 	const live = aircraft.find((a) => a.hex === selectedHex);
 
 	useEffect(() => {
@@ -115,6 +124,12 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 					{coverageSpecs.map((spec) => (
 						<Layer key={spec.id} {...(spec as LayerProps)} />
 					))}
+				</GeoJSONSource>
+				<GeoJSONSource id="wx-field" data={wxField}>
+					<Layer {...(wxSpecs[0] as LayerProps)} />
+				</GeoJSONSource>
+				<GeoJSONSource id="wx-wind" data={wxWind}>
+					<Layer {...(wxSpecs[1] as LayerProps)} />
 				</GeoJSONSource>
 				<GeoJSONSource
 					id="weather"

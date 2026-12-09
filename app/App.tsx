@@ -23,6 +23,8 @@ import { type CoverageSettings, useCoverage } from "./src/useCoverage";
 import { useReceiverDown } from "./src/useReceiverDown";
 import WeatherCard from "./src/components/WeatherCard";
 import { useWeather } from "./src/weather";
+import { useWeatherGrid, type WxSettings } from "./src/weatherLayer";
+import { WxScale } from "./src/components/WeatherLayer";
 import { useReplay } from "./src/useReplay";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap";
@@ -56,6 +58,8 @@ function Screen() {
 	const [coverageSettings, setCoverageSettings] = useState<CoverageSettings>({ show: false, band: null });
 	const coverage = useCoverage(coverageSettings);
 	const weather = useWeather();
+	const [wxSettings, setWxSettings] = useState<WxSettings>({ layer: "off", particles: true });
+	const wx = useWeatherGrid(wxSettings.layer, bbox);
 	const [station, setStation] = useState<string | null>(null);
 	const metar = weather.find((m) => m.station === station);
 	const { width } = useWindowDimensions();
@@ -134,6 +138,8 @@ function Screen() {
 				favourites={favourites}
 				coverage={{ settings: coverageSettings, ...coverage }}
 				onCoverage={setCoverageSettings}
+				wx={{ settings: wxSettings, ...wx }}
+				onWx={setWxSettings}
 			/>
 			<View style={styles.body}>
 				<View style={styles.map}>
@@ -143,11 +149,13 @@ function Screen() {
 						track={shownTrack}
 						coverage={coverage.data}
 						weather={weather}
+						wx={{ grid: wx.grid, settings: wxSettings }}
 						onSelectStation={openStation}
 						focus={focus}
 						onViewport={setBbox}
 						onSelect={select}
 					/>
+					{wxSettings.layer !== "off" && wx.grid ? <WxScale quantity={wxSettings.layer} floating /> : null}
 					{wide && !current && !metar ? <Legend showSources={base.length > receiverCount} floating /> : null}
 					{current && wide ? (
 						<View style={styles.side}>
