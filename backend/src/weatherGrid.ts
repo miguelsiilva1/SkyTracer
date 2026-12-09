@@ -181,13 +181,23 @@ export class WeatherGrid {
 
 	private async read(step: number, tiles: { key: string; tx: number; ty: number }[], now: number): Promise<void> {
 		const points = tiles.flatMap(({ tx, ty }) => tilePoints(step, tx, ty));
+		// points past the poles or the antimeridian are not asked for: they stay without values
+		const valid = points.flatMap((p, i) => (Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180 ? [i] : []));
 		try {
-			const resp = await fetch(openMeteoUrl(points), {
+			if (!valid.length) return;
+			const resp = await fetch(openMeteoUrl(valid.map((i) => points[i]!)), {
 				headers: { "User-Agent": this.userAgent },
 				signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 			});
-			if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-			const { points: values, time } = parseOpenMeteo(await resp.json(), points.length);
+			if (!resp.ok) {
+				// only an overloaded or failing service is left alone for a while
+				if (resp.status === 429 || resp.status >= 500) this.nextRead = now + RETRY_MS;
+				throw new Error(`HTTP ${resp.status}`);
+			}
+			const parsed = parseOpenMeteo(await resp.json(), valid.length);
+			const time = parsed.time;
+			const values: (Point | null)[] = new Array(points.length).fill(null);
+			valid.forEach((i, k) => (values[i] = parsed.points[k]!));
 			tiles.forEach(({ key }, i) => {
 				this.tiles.delete(key);
 				this.tiles.set(key, { at: now, time, points: values.slice(i * TILE * TILE, (i + 1) * TILE * TILE) });
@@ -197,8 +207,8 @@ export class WeatherGrid {
 				this.tiles.delete(key);
 			}
 		} catch (err) {
-			// the tiles in memory, even if old, are still answered
-			this.nextRead = now + RETRY_MS;
+			// the tiles in memory, even if old, are still answered; a network error also pauses the reads
+			if (!(err instanceof Error && err.message.startsWith("HTTP "))) this.nextRead = now + RETRY_MS;
 			console.warn(`weather grid: ${err}`);
 		}
 	}

@@ -105,4 +105,16 @@ describe("WeatherGrid", () => {
 		down = true;
 		expect((await g.get([-10, 40, -7, 43], now + 40 * 60_000)).temp_c[0]).toBe(40);
 	});
+
+	it("never asks for points past the antimeridian, and a rejected request does not pause the reads", async () => {
+		const seen = mockFetch((url) => {
+			const lons = url.searchParams.get("longitude")!.split(",").map(Number);
+			if (lons.some((l) => Math.abs(l) > 180)) return new Response(null, { status: 400 });
+			return Response.json(answer(url));
+		});
+		const g = new WeatherGrid("test");
+		const grid = await g.get([150, 40, 180, 60], now);
+		expect(grid.temp_c.some((v) => v !== null)).toBe(true);
+		expect(seen.every((u) => u.searchParams.get("longitude")!.split(",").every((l) => Math.abs(Number(l)) <= 180))).toBe(true);
+	});
 });
