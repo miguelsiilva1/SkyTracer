@@ -37,4 +37,5 @@ Status: ✅ done · 🟡 partial (see the story) · ⏳ planned · 🔮 future, 
 | [US21](US21/README.md) | English and Portuguese | 1 | ✅ | — | — |
 | [US22](US22/README.md) | Extended aircraft and flight data | — | ⏳ | — | — |
 | [US23](US23/README.md) | Aircraft from the adsb.fi network | 1 | ✅ | ✓ | ✓ |
+| [US24](US24/README.md) | Weather layer on the map | 2 | ✅ | ✓ | ✓ |
 | [US20](US20/README.md) | User accounts and sign-in | future | 🔮 | ✓ | — |

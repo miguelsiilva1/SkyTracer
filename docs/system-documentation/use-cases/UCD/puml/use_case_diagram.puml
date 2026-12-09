@@ -38,6 +38,7 @@ rectangle "SkyTracer" {
     usecase "US07 View aircraft details" as UC07
     usecase "US06 View live map" as UC06
     usecase "US11 View METAR" as UC11
+    usecase "US24 View weather layer" as UC24
     usecase "US10 View track" as UC10
     usecase "US09 Search aircraft" as UC09
     usecase "US08 Filter aircraft" as UC08
@@ -69,6 +70,7 @@ U --> UC14
 U --> UC13
 U --> UC12
 U --> UC11
+U --> UC24
 U --> UC10
 U --> UC09
 U --> UC08

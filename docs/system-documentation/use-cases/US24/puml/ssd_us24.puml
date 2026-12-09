@@ -1,0 +1,22 @@
+@startuml
+autonumber
+actor "User" as U
+participant "System" as S
+
+U -> S : chooseWeatherLayer(temperature | wind | rain | humidity)
+activate S
+S --> U : colours the area shown with the current values,\nshows the colour scale and, on the web, the wind particles
+deactivate S
+
+loop while the layer is on
+  U -> S : moves or zooms the map
+  activate S
+  S --> U : colours the new area, with a grid spacing that suits the zoom
+  deactivate S
+end
+
+U -> S : chooseWeatherLayer(off)
+activate S
+S --> U : removes the colours, the particles and the scale
+deactivate S
+@enduml

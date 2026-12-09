@@ -4,6 +4,8 @@
  * real time: each WebSocket position becomes a time sample, and the scene runs a few seconds behind
  * the clock, so the models glide between samples instead of jumping. The camera follows the
  * selected aircraft and can be orbited with the mouse or a finger; a tap on an aircraft opens its details.
+ * On a phone the camera can also follow the phone's orientation (gyroscope): pointing the phone turns
+ * the view around the aircraft. The other aircraft are labelled with their callsign, level, type and distance.
  */
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -25,13 +27,34 @@ const MODEL_URL = `${process.env.EXPO_BASE_URL ?? ""}/models/airliner.glb`;
 /** The scene runs this far behind real time, so there is always a later sample to move towards. */
 const DELAY_S = 4;
 /** Other traffic drawn around the selected aircraft. */
-const NEARBY_KM = 60;
+const NEARBY_KM = 100;
 const NEARBY_MAX = 40;
 /** Barometric altitude to height above the WGS84 ellipsoid: the geoid lies about 55 m above it around Porto. */
 const GEOID_M = 55;
 const FT = 0.3048;
 /** A tap this close to an aircraft on the screen picks it: the models are small for a finger. */
 const PICK_PX = 32;
+/** Distance of the camera from the aircraft while it follows the phone's orientation. */
+const GYRO_RANGE_M = 260;
+/** Share of the way to the new orientation taken on each reading, to steady the sensor noise. */
+const GYRO_SMOOTHING = 0.2;
+
+/**
+ * Only a touch device with an orientation sensor gets the gyroscope option, so it never shows on a
+ * computer (whose browser may expose the event without having a sensor).
+ */
+const GYRO_AVAILABLE =
+	typeof window !== "undefined" && "DeviceOrientationEvent" in window && window.matchMedia?.("(pointer: coarse)").matches === true;
+
+type OrientationEvent = DeviceOrientationEvent & { webkitCompassHeading?: number };
+type PermissionApi = { requestPermission?: () => Promise<"granted" | "denied"> };
+
+/** Label of the traffic around the selected aircraft: callsign, then level, type and distance. */
+function trafficLabel(a: LiveAircraft, km: number): string {
+	const name = a.callsign ?? a.registration ?? a.hex.toUpperCase();
+	const level = a.on_ground ? "GND" : a.altitude_ft === null ? "—" : `FL${String(Math.round(a.altitude_ft / 100)).padStart(3, "0")}`;
+	return `${name}\n${[level, a.icao_type, `${Math.round(km)} km`].filter(Boolean).join(" · ")}`;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Cesium = any;
@@ -134,6 +157,11 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 	const selected = aircraft.find((a) => a.hex === hex);
 	const pick = useRef(onPick);
 	pick.current = onPick;
+	// camera driven by the phone's orientation instead of following behind the aircraft
+	const [gyro, setGyro] = useState(false);
+	const gyroOn = useRef(false);
+	gyroOn.current = gyro;
+	const [gyroDenied, setGyroDenied] = useState(false);
 	const place = usePlaceBelow(selected?.lat, selected?.lon);
 
 	// viewer and Google Photorealistic 3D Tiles, once
@@ -165,10 +193,6 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 				v.clock.clockStep = C.ClockStep.SYSTEM_CLOCK_MULTIPLIER;
 				v.clock.multiplier = 1;
 				v.clock.currentTime = C.JulianDate.addSeconds(C.JulianDate.now(), -DELAY_S, new C.JulianDate());
-				// Google tiles may only be shown with the Google geocoder; this view has no geocoder at all
-				const tiles = await C.createGooglePhotorealistic3DTileset({ onlyUsingWithGoogleGeocoder: true });
-				if (cancelled) return;
-				v.scene.primitives.add(tiles);
 				// a tap picks the aircraft under it, or else the nearest one on the screen within PICK_PX
 				handler = new C.ScreenSpaceEventHandler(v.scene.canvas);
 				const toWindow = C.SceneTransforms.worldToWindowCoordinates ?? C.SceneTransforms.wgs84ToWindowCoordinates;
@@ -189,7 +213,12 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 					}
 					pick.current?.(best);
 				}, C.ScreenSpaceEventType.LEFT_CLICK);
+				// the aircraft and the camera start at once; the 3D tiles stream in as soon as they are set up
 				setState("ready");
+				// Google tiles may only be shown with the Google geocoder; this view has no geocoder at all
+				const tiles = await C.createGooglePhotorealistic3DTileset({ onlyUsingWithGoogleGeocoder: true });
+				if (cancelled || v.isDestroyed()) return;
+				v.scene.primitives.add(tiles);
 			})
 			.catch(() => !cancelled && setState("view3d.error"));
 		return () => {
@@ -249,14 +278,18 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 					label: isSelected
 						? undefined
 						: {
-								text: a.callsign ?? a.registration ?? a.hex.toUpperCase(),
+								text: trafficLabel(a, distanceKm(selected, a)),
 								font: "600 12px B612, sans-serif",
 								fillColor: C.Color.WHITE,
-								outlineColor: C.Color.fromCssColorString("#1A232D"),
-								outlineWidth: 3,
-								style: C.LabelStyle.FILL_AND_OUTLINE,
-								pixelOffset: new C.Cartesian2(0, -26),
-								distanceDisplayCondition: new C.DistanceDisplayCondition(0, 80_000),
+								showBackground: true,
+								backgroundColor: C.Color.fromCssColorString("#1A232D").withAlpha(0.78),
+								backgroundPadding: new C.Cartesian2(6, 4),
+								verticalOrigin: C.VerticalOrigin.BOTTOM,
+								pixelOffset: new C.Cartesian2(0, -22),
+								// far labels shrink a little but stay readable, and are never hidden by buildings or hills
+								scaleByDistance: new C.NearFarScalar(2_000, 1, 120_000, 0.75),
+								disableDepthTestDistance: Number.POSITIVE_INFINITY,
+								distanceDisplayCondition: new C.DistanceDisplayCondition(0, NEARBY_KM * 1000 * 1.5),
 							},
 				});
 				tr = { entity, position, orientation, last: 0 };
@@ -273,7 +306,8 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 			const hpr = new C.HeadingPitchRoll(C.Math.toRadians((a.track_deg ?? 0) - 90), pitch, 0);
 			tr.orientation.addSample(when, C.Transforms.headingPitchRollQuaternion(where, hpr));
 			tr.entity.model.heightReference = a.on_ground ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE;
-			if (isSelected && !v.trackedEntity) {
+			if (!isSelected) tr.entity.label.text = trafficLabel(a, distanceKm(selected, a));
+			if (isSelected && !v.trackedEntity && !gyroOn.current) {
 				// chase camera: the offset is in the aircraft's own frame (nose along +x), behind and above it
 				tr.entity.trackingReferenceFrame = C.TrackingReferenceFrame.INERTIAL;
 				tr.entity.viewFrom = new C.Cartesian3(-240, 0, 60);
@@ -305,7 +339,56 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [track, state]);
 
+	// the camera follows the phone's orientation: its compass heading turns the view around the
+	// aircraft and its tilt raises or lowers it (phone upright = looking level)
+	useEffect(() => {
+		const v = viewer.current;
+		const C = window.Cesium;
+		if (!gyro || state !== "ready" || !v || !C) return;
+		const view = { heading: NaN, pitch: -10 };
+		const absolute = "ondeviceorientationabsolute" in window;
+		const onOrientation = (e: Event) => {
+			const o = e as OrientationEvent;
+			if (o.beta === null || (o.webkitCompassHeading === undefined && o.alpha === null)) return;
+			const angle = window.screen.orientation?.angle ?? 0;
+			const heading = ((o.webkitCompassHeading ?? 360 - (o.alpha ?? 0)) + angle + 360) % 360;
+			const pitch = Math.max(-85, Math.min(15, o.beta - 90));
+			if (Number.isNaN(view.heading)) view.heading = heading;
+			view.heading = (view.heading + ((((heading - view.heading) % 360) + 540) % 360 - 180) * GYRO_SMOOTHING + 360) % 360;
+			view.pitch += (pitch - view.pitch) * GYRO_SMOOTHING;
+		};
+		const event = absolute ? "deviceorientationabsolute" : "deviceorientation";
+		window.addEventListener(event, onOrientation);
+		v.trackedEntity = undefined;
+		const stopFrame = v.scene.preRender.addEventListener(() => {
+			const at = tracked.current.get(hex)?.entity.position?.getValue(v.clock.currentTime);
+			if (!at || Number.isNaN(view.heading)) return;
+			v.camera.lookAt(at, new C.HeadingPitchRange(C.Math.toRadians(view.heading), C.Math.toRadians(view.pitch), GYRO_RANGE_M));
+		});
+		return () => {
+			window.removeEventListener(event, onOrientation);
+			stopFrame();
+			if (v.isDestroyed()) return;
+			v.camera.lookAtTransform(C.Matrix4.IDENTITY);
+			const tr = tracked.current.get(hex);
+			if (tr) v.trackedEntity = tr.entity;
+		};
+	}, [gyro, state, hex]);
+
+	// iOS asks the user for access to the motion sensors, and only from a tap
+	const toggleGyro = async () => {
+		if (gyro) return setGyro(false);
+		const api = window.DeviceOrientationEvent as unknown as PermissionApi;
+		if (api.requestPermission) {
+			const answer = await api.requestPermission().catch(() => "denied" as const);
+			if (answer !== "granted") return setGyroDenied(true);
+		}
+		setGyroDenied(false);
+		setGyro(true);
+	};
+
 	const recentre = () => {
+		setGyro(false);
 		const v = viewer.current;
 		const tr = tracked.current.get(hex);
 		if (!v || !tr) return;
@@ -333,6 +416,7 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 							</Text>
 						</Text>
 					) : null}
+					{gyroDenied ? <Text style={[s.meta, { color: c.warning }]}>{t("view3d.gyroDenied")}</Text> : null}
 					{selected && place !== undefined ? (
 						<Text style={[s.meta, { color: c.textMuted }]} numberOfLines={1}>
 							{t("view3d.over", { place: place ?? t("view3d.overSea") })}
@@ -343,6 +427,16 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 					<Pressable accessibilityRole="button" onPress={recentre} style={[s.button, compact && s.buttonCompact, { backgroundColor: c.surfaceSunk }]}>
 						<Text style={[s.buttonText, { color: c.text }]}>{t("view3d.follow")}</Text>
 					</Pressable>
+					{GYRO_AVAILABLE ? (
+						<Pressable
+							accessibilityRole="switch"
+							accessibilityState={{ checked: gyro }}
+							onPress={toggleGyro}
+							style={[s.button, compact && s.buttonCompact, { backgroundColor: gyro ? c.text : c.surfaceSunk }]}
+						>
+							<Text style={[s.buttonText, { color: gyro ? c.surface : c.text }]}>{t("view3d.gyro")}</Text>
+						</Pressable>
+					) : null}
 					<Pressable accessibilityRole="button" onPress={onClose} style={[s.button, compact && s.buttonCompact, { backgroundColor: c.blue }]}>
 						<Text style={[s.buttonText, { color: c.surface }]}>{t("view3d.close")}</Text>
 					</Pressable>

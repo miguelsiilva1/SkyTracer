@@ -7,10 +7,11 @@ This document gathers the requirements that are not captured by individual user 
 _Features that are not specific to a single use case._
 
 - **Data sources:** the history (tracks, replay, statistics and coverage) comes exclusively from the dump1090 receiver provided by the course (`aircraft.json`, dump1090-mutability). The adsb.fi community network can complement the live map with aircraft beyond the receiver's reach and with parameters the receiver does not decode; this data is never stored, and every aircraft and data group is labelled with its source. This source is currently disabled in production, because the free ADS-B APIs reject requests from cloud servers.
+- **Weather:** airport METARs come from aviationweather.gov (US11) and the weather layer over the map from Open-Meteo (US24), credited under its CC BY 4.0 licence; weather data is shown live and never stored.
 - **Enrichment:** aircraft identification and routes are obtained from adsbdb; photos from planespotters.net, always credited to their photographer with a link to the original page.
 - **History:** the positions received are stored (one every 15 seconds per aircraft), enabling track display (US10), replay (US12), statistics (US15) and coverage analysis (US17).
 - **Real-time updates:** the current state of the airspace is pushed to clients through a WebSocket, without polling.
-- **Security:** no user accounts are required. The API is read-only (`GET`) and served only over HTTPS/WSS, with CORS restricted to the application's origins. The database is reachable only with the secret key held by the Worker (row level security without policies blocks every other client). Credentials are stored as Worker secrets and are never version-controlled.
+- **Security:** no user accounts are required. The API is read-only (`GET`) and served only over HTTPS/WSS, with CORS restricted to the application's origins; every query parameter is validated before use (`422` otherwise) and user input never reaches a database query unvalidated. The database is reachable only with the secret key held by the backend (row level security without policies blocks every other client); credentials live in an environment file on the server and are never version-controlled. The WebSocket server refuses malformed upgrade requests, serves at most 300 clients and drops clients that stop answering pings. Links taken from external data are opened only when they are web addresses (`http`/`https`), CesiumJS is loaded with subresource integrity hashes, and the CI workflows run with read-only permissions, only the Pages deployment being allowed to publish.
 
 ## Usability
 
@@ -36,6 +37,7 @@ _Features that are not specific to a single use case._
 - Clients receive state updates approximately every 3 seconds.
 - At most one position is stored per aircraft every 15 seconds, written to the database in batches every 15 seconds.
 - Requests to each external API are limited to one per second.
+- The weather layer costs about the same at every zoom (at most about eight grid steps per side of the area shown); its tiles are shared by every client for 30 minutes, and at most 3 000 locations per hour are read from Open-Meteo.
 
 ## Supportability
 
@@ -62,6 +64,7 @@ _Features that are not specific to a single use case._
 ### Interface Constraints
 
 - Input: dump1090 `aircraft.json` and the adsb.fi open data API over HTTPS; adsb.fi rejects requests from datacenter addresses, so the backend must run on a residential connection.
+- Weather APIs: aviationweather.gov (METAR) and Open-Meteo (forecast API), both public and keyless.
 - External APIs: adsbdb and planespotters.net (REST/JSON), identified by a `User-Agent` that includes contact information.
 - Output: REST and WebSocket API (JSON), documented in the repository README.
 

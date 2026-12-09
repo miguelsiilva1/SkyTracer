@@ -1,5 +1,5 @@
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchTrack } from "./src/api";
@@ -29,6 +29,8 @@ import { useReplay } from "./src/useReplay";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap";
 const WIDE = 768;
+/** Half the side, in degrees of latitude, of the area received around the aircraft of the 3D view (its 100 km and some margin). */
+const AREA_3D_DEG = 1.2;
 
 function Screen() {
 	const { name, c } = useTheme();
@@ -102,9 +104,19 @@ function Screen() {
 	// favourites and, while the military filter is on, military aircraft anywhere
 	const { military } = filters;
 	const { watch } = favourites;
+	// in the 3D view the area is the one around the aircraft shown (its traffic within 100 km), not the
+	// map's; its centre is rounded to 0.25° so the area does not change with every update
+	const at3d = in3d ? aircraft.find((a) => a.hex === view3d) : undefined;
+	const centre3d = at3d ? `${Math.round(at3d.lat * 4) / 4},${Math.round(at3d.lon * 4) / 4}` : null;
+	const area = useMemo((): [number, number, number, number] | null => {
+		if (!centre3d) return bbox;
+		const [lat, lon] = centre3d.split(",").map(Number);
+		const dLon = AREA_3D_DEG / Math.cos((lat * Math.PI) / 180);
+		return [lon - dLon, lat - AREA_3D_DEG, lon + dLon, lat + AREA_3D_DEG];
+	}, [centre3d, bbox]);
 	useEffect(() => {
-		if (bbox) setView({ bbox, keep: selected ? [selected] : [], military, watch });
-	}, [bbox, selected, military, watch, setView]);
+		if (area) setView({ bbox: area, keep: selected ? [selected] : [], military, watch });
+	}, [area, selected, military, watch, setView]);
 
 	// a search result: centre the map on it and open its panel (US09)
 	const select = (hex: string | null) => {

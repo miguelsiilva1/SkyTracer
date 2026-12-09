@@ -38,6 +38,7 @@ The project is managed with **Scrum** in two-week sprints. Priorities follow the
 | US21 | E5 | S | 2 | As a user, I want to use the application in English or Portuguese. |
 | US22 | E2 | C | 8 | As a user, I want to see the full data of a flight and its aircraft (schedule and actual times, serial number, age, country of registration, FIR and all flight parameters). |
 | US23 | E2 | S | 3 | As a user, I want to see aircraft beyond the receiver's reach from a free community network, clearly distinguished from those received in Porto. |
+| US24 | E2 | C | 5 | As a user, I want to see the temperature, wind, rain and humidity over the area shown on the map, with the wind moving across it. |
 | US20 | E5 | C | 8 | As a user, I want to create an account and sign in so that my favourites, alerts and preferences follow me across devices. *(future, after the course delivery)* |
 
 ## 3. Acceptance Criteria
@@ -78,7 +79,7 @@ This section lists the criteria of the data collection stories. The criteria of 
 |---|---|---|---|
 | 0 | 10 – 16 Nov | Repository, architecture, Docker environment and backlog | — |
 | 1 | 17 – 30 Nov | Data collection and persistence running in the cloud | US01, US02, US05 ✅; backend of US03 and US04 (brought forward from Sprint 2); REST and WebSocket API; brought forward from Sprint 2: web map, aircraft panel and track (US03, US04, US06, US07, US10), adsb.fi source (US23); brought forward from Sprint 3: replay (US12) and alerts (US13) ✅, coverage data collection (US17) |
-| 2 | 1 – 14 Dec | Complete map with enrichment | US08 and US09 ✅ and US21 ✅ (brought forward to the end of Sprint 1); wider adsb.fi coverage ✅; notice when the course receiver is unavailable (US23); web and Android application with the native map (US18, brought forward); coverage analysis and map (US17) and airport weather (US11), brought forward; favourites (US19) and the 3D view (US16), brought forward; refreshed map and panels; closing US03, US04, US06, US07 and US10 |
+| 2 | 1 – 14 Dec | Complete map with enrichment | US08 and US09 ✅ and US21 ✅ (brought forward to the end of Sprint 1); wider adsb.fi coverage ✅; notice when the course receiver is unavailable (US23); web and Android application with the native map (US18, brought forward); coverage analysis and map (US17) and airport weather (US11), brought forward; favourites (US19) and the 3D view (US16), brought forward; weather layer on the map (US24); refreshed map and panels; closing US03, US04, US06, US07 and US10 |
 | 3 | 15 – 28 Dec | Additional features | US14, US15; user accounts, with favourites kept in the profile |
 | 4 | 29 Dec – 5 Jan | Polishing, iOS build, report and demo rehearsal | iOS build of US18 |
 
@@ -89,6 +90,7 @@ This section lists the criteria of the data collection stories. The criteria of 
 - **Coverage and iOS (Sprint 2).** With the receiver back and more than two weeks of data in the grid, the coverage analysis and map (US17) were delivered in Sprint 2. The iOS build of US18 is installed from Xcode with a free Apple account, which must be reinstalled every 7 days, so it is left to the end of the project, before the demo; Sprint 3 takes the additional features instead.
 - **Receiver outage (Sprint 2).** On 1 December the course receiver became unreachable. The backend kept serving the adsb.fi aircraft, and the application now states when the receiver is unavailable (US23). No history or coverage data is stored while the receiver is down.
 - **3D view and favourites (Sprint 2).** The 3D view (US16) was brought forward after the course lecture showed a similar feature in a commercial tracker, and favourites (US19) replaced the alert settings; Sprint 3 adds user accounts so that favourites follow the user.
+- **Weather layer (Sprint 2).** A weather layer over the whole map (US24) was added before user accounts, to complement the airport METARs (US11) with the conditions between airports. The same sprint reviewed the application on phones (3D view details on tap, compact cards) and its security (see the supplementary specification).
 
 ## 5. Definition of Done
 

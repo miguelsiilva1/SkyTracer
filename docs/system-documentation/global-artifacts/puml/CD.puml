@@ -228,6 +228,41 @@ package "supabase" {
   class SupabaseError <<Error>>
 }
 
+package "weatherGrid" {
+  class WeatherGrid {
+    - userAgent : string
+    - tiles : Map<string, Tile>
+    - pending : Map<string, Promise<void>>
+    - budget : { hour, used }
+    - nextRead : number
+    --
+    + get(area : BBox, now : number) : WeatherGridData <<async>>
+    - spend(n : number, now : number) : boolean
+    - read(step : number, tiles, now : number) : void <<async>>
+  }
+  class WeatherGridData <<interface>> {
+    + step : number
+    + west : number
+    + south : number
+    + nx : number
+    + ny : number
+    + time : string | null
+    + temp_c : (number | null)[]
+    + humidity_pct : (number | null)[]
+    + precip_mmh : (number | null)[]
+    + wind_kt : (number | null)[]
+    + wind_dir_deg : (number | null)[]
+  }
+  class weatherGrid <<module>> {
+    + stepFor(bbox : BBox) : number
+    + tilesFor(bbox : BBox, step : number) : TileRange
+    + tilePoints(step : number, tx : number, ty : number) : LatLon[]
+    + parseOpenMeteo(payload : unknown, count : number) : { points, time }
+    + clampBBox(bbox : BBox) : BBox
+    + parseBBox(raw : string | null) : BBox | null
+  }
+}
+
 main ..> config : loadConfig
 main ..> Tracker : creates, start / stop
 main ..> server : startServer
@@ -237,6 +272,10 @@ server ..> Config
 Tracker "1" *-- "1" Collector
 Tracker "1" *-- "1" Enricher
 Tracker "1" *-- "1" Supabase
+Tracker "1" *-- "1" WeatherGrid : weather layer (US24)
+Tracker ..> weatherGrid : parseBBox
+WeatherGrid ..> weatherGrid : stepFor, tilesFor, parseOpenMeteo
+WeatherGrid ..> WeatherGridData : creates
 Tracker ..> dump1090 : parseSnapshot
 Tracker ..> Config
 Tracker "1" o-- "*" NetworkAircraft : network (live only)
