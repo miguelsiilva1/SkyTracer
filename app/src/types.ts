@@ -46,9 +46,13 @@ export interface LiveAircraft {
 	origin_icao: string | null;
 	origin_iata: string | null;
 	origin_name: string | null;
+	origin_lat?: number | null;
+	origin_lon?: number | null;
 	dest_icao: string | null;
 	dest_iata: string | null;
 	dest_name: string | null;
+	dest_lat?: number | null;
+	dest_lon?: number | null;
 	/** Military aircraft, from the adsb.fi database (absent in older API versions). */
 	military?: boolean;
 	extra: ExtraParameters | null;

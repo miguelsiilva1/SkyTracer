@@ -35,10 +35,14 @@ export const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [
 /** Credit required by the adsb.fi terms, next to the map. */
 export const AIRCRAFT_CREDIT = "Aircraft: STAER receiver (Porto) and adsb.fi";
 
-/** Second line of the radar data block: flight level (or GND) and ground speed in knots. */
-function dataBlock(a: LiveAircraft): string {
-	const level = a.on_ground ? "GND" : a.altitude_ft === null ? "---" : `FL${String(Math.max(0, Math.round(a.altitude_ft / 100))).padStart(3, "0")}`;
-	return a.speed_kt === null ? level : `${level} ${Math.round(a.speed_kt)}`;
+const EMERGENCY_SQUAWKS = new Set(["7500", "7600", "7700"]);
+/** Ring around military aircraft, shared with the legend. */
+export const MILITARY_COLOR = "#8C9A45";
+
+/** Flight level as shown on a radar data block: "370", "GND" or "---". */
+function flightLevel(a: LiveAircraft): string {
+	if (a.on_ground) return "GND";
+	return a.altitude_ft === null ? "---" : String(Math.max(0, Math.round(a.altitude_ft / 100))).padStart(3, "0");
 }
 
 export function aircraftFeatures(list: LiveAircraft[]): FeatureCollection {
@@ -52,9 +56,12 @@ export function aircraftFeatures(list: LiveAircraft[]): FeatureCollection {
 				source: a.source,
 				priority: a.source === "receiver" ? 1 : 0,
 				label: a.callsign ?? a.registration ?? a.hex.toUpperCase(),
-				block: dataBlock(a),
+				fl: flightLevel(a),
+				speed: a.speed_kt === null ? "" : `${Math.round(a.speed_kt)} kt`,
 				track: a.track_deg ?? 0,
 				color: altitudeColor(a.altitude_ft, a.on_ground),
+				// emergencies first, then military: the highlight ring shows one of them
+				flag: a.squawk && EMERGENCY_SQUAWKS.has(a.squawk) ? "emergency" : a.military ? "military" : "",
 			},
 		})),
 	};
@@ -239,6 +246,36 @@ export function coverageLayers(c: Palette): LayerSpecification[] {
 	];
 }
 
+/**
+ * Dashed great-circle line from the selected aircraft to its destination airport, when the route is
+ * known: where it is heading, next to the solid track of where it has been.
+ */
+export function routeFeatures(a: LiveAircraft | undefined): FeatureCollection {
+	if (!a || a.on_ground || a.dest_lat == null || a.dest_lon == null) return EMPTY;
+	const r = Math.PI / 180;
+	const [φ1, λ1, φ2, λ2] = [a.lat * r, a.lon * r, a.dest_lat * r, a.dest_lon * r];
+	const d = 2 * Math.asin(Math.sqrt(Math.sin((φ2 - φ1) / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin((λ2 - λ1) / 2) ** 2));
+	if (d < 1e-4) return EMPTY;
+	const coords: [number, number][] = [];
+	const steps = 48;
+	for (let i = 0; i <= steps; i++) {
+		const f = i / steps;
+		const A = Math.sin((1 - f) * d) / Math.sin(d);
+		const B = Math.sin(f * d) / Math.sin(d);
+		const x = A * Math.cos(φ1) * Math.cos(λ1) + B * Math.cos(φ2) * Math.cos(λ2);
+		const y = A * Math.cos(φ1) * Math.sin(λ1) + B * Math.cos(φ2) * Math.sin(λ2);
+		const z = A * Math.sin(φ1) + B * Math.sin(φ2);
+		coords.push([Math.atan2(y, x) / r, Math.atan2(z, Math.hypot(x, y)) / r]);
+	}
+	return {
+		type: "FeatureCollection",
+		features: [
+			{ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: {} },
+			{ type: "Feature", geometry: { type: "Point", coordinates: [a.dest_lon, a.dest_lat] }, properties: { code: a.dest_iata ?? a.dest_icao ?? "" } },
+		],
+	};
+}
+
 /** Paint change of one base map layer. */
 export interface Tint {
 	id: string;
@@ -249,26 +286,66 @@ export interface Tint {
 /** Paint changes that tint the base map's land and water with the theme, so map and panels read as one surface. */
 export function baseMapTint(layers: { id: string; type: string }[], c: Palette): Tint[] {
 	return layers.flatMap((l): Tint[] => {
-		if (l.type === "background" && l.id === "background") return [{ id: l.id, property: "background-color", value: c.bg }];
-		// roads and railways stay as context, without competing with the aircraft
-		if (l.type === "line" && /^(street|bridge|tunnel|way|transport)/.test(l.id)) return [{ id: l.id, property: "line-color", value: c.rule }];
+		if (l.type === "background" && l.id === "background") return [{ id: l.id, property: "background-color", value: c.land }];
+		// roads and railways stay as quiet context, without competing with the aircraft
+		if (l.type === "line" && /^(street|bridge|tunnel|way|transport)/.test(l.id)) return [{ id: l.id, property: "line-color", value: c.road }];
 		if (l.type !== "fill") return [];
-		if (l.id.includes("water") && !/dam|pier/.test(l.id)) return [{ id: l.id, property: "fill-color", value: c.surfaceSunk }];
-		// land cover and land use take the background colour, so the map recedes and the aircraft stand out
-		if (/^(land-|landcover-land-)/.test(l.id) && l.id !== "land-glacier") return [{ id: l.id, property: "fill-color", value: c.bg }];
+		if (l.id.includes("water") && !/dam|pier/.test(l.id)) return [{ id: l.id, property: "fill-color", value: c.water }];
+		// land cover and land use take the land colour, so the coast and borders read clearly and the aircraft stand out
+		if (/^(land-|landcover-land-)/.test(l.id) && l.id !== "land-glacier") return [{ id: l.id, property: "fill-color", value: c.land }];
 		return [];
 	});
 }
 
-/** Layers drawn over the base map from the "track" and "aircraft" sources, on the web and on native. */
+/**
+ * Layers drawn over the base map from the "route", "track" and "aircraft" sources, on the web and on
+ * native: the dashed line to the destination, the flown track (with a casing that keeps it legible on
+ * any base map), highlight rings for emergencies and military aircraft, the selection ring, the
+ * aircraft and their radar data blocks.
+ */
 export function overlayLayers(c: Palette): LayerSpecification[] {
 	return [
+		{
+			id: "route",
+			type: "line",
+			source: "route",
+			filter: ["==", ["geometry-type"], "LineString"],
+			layout: { "line-cap": "round" },
+			paint: { "line-color": c.text, "line-opacity": 0.55, "line-width": 1.5, "line-dasharray": [2, 3] },
+		},
+		{
+			id: "route-dest",
+			type: "circle",
+			source: "route",
+			filter: ["==", ["geometry-type"], "Point"],
+			paint: { "circle-radius": 4, "circle-color": c.surface, "circle-stroke-color": c.text, "circle-stroke-width": 1.5 },
+		},
+		{
+			id: "track-casing",
+			type: "line",
+			source: "track",
+			layout: { "line-cap": "round", "line-join": "round" },
+			paint: { "line-color": c.bg, "line-width": 5, "line-opacity": 0.7 },
+		},
 		{
 			id: "track",
 			type: "line",
 			source: "track",
 			layout: { "line-cap": "round", "line-join": "round" },
-			paint: { "line-color": ["get", "color"], "line-width": 3 },
+			paint: { "line-color": ["get", "color"], "line-width": 2.5 },
+		},
+		{
+			id: "highlight",
+			type: "circle",
+			source: "aircraft",
+			filter: ["!=", ["get", "flag"], ""],
+			paint: {
+				"circle-radius": 14,
+				"circle-color": ["match", ["get", "flag"], "emergency", c.danger, MILITARY_COLOR],
+				"circle-opacity": 0.18,
+				"circle-stroke-color": ["match", ["get", "flag"], "emergency", c.danger, MILITARY_COLOR],
+				"circle-stroke-width": 2,
+			},
 		},
 		{
 			id: "selected",
@@ -283,7 +360,7 @@ export function overlayLayers(c: Palette): LayerSpecification[] {
 			},
 		},
 		{
-			// radar data block: callsign over flight level and ground speed, on a chip that keeps it legible
+			// radar data block: callsign and flight level on one line; ground speed added when zoomed in
 			id: "aircraft-label",
 			type: "symbol",
 			source: "aircraft",
@@ -291,25 +368,28 @@ export function overlayLayers(c: Palette): LayerSpecification[] {
 			layout: {
 				"icon-image": "chip",
 				"icon-text-fit": "both",
-				"icon-text-fit-padding": [3, 6, 3, 6],
-				"text-field": ["format", ["get", "label"], {}, "\n", {}, ["get", "block"], { "font-scale": 0.85 }],
+				"icon-text-fit-padding": [2, 5, 2, 5],
+				"text-field": [
+					"step",
+					["zoom"],
+					["format", ["get", "label"], {}, "  ", {}, ["get", "fl"], { "font-scale": 0.9, "text-color": c.textMuted }],
+					8.5,
+					["format", ["get", "label"], {}, "  ", {}, ["get", "fl"], { "font-scale": 0.9, "text-color": c.textMuted }, "\n", {}, ["get", "speed"], { "font-scale": 0.85, "text-color": c.textMuted }],
+				],
 				"text-font": ["noto_sans_bold"],
-				"text-size": 10.5,
-				"text-line-height": 1.15,
-				"text-justify": "left",
-				"text-anchor": "top-left",
-				"text-offset": [1.1, 0.7],
-				// the course receiver's aircraft win placement; labels never hide aircraft
+				"text-size": 10,
+				"text-line-height": 1.2,
+				// the block sits beside the aircraft, on whichever side is free
+				"text-variable-anchor": ["left", "right", "top", "bottom"],
+				"text-radial-offset": 1.3,
+				"text-justify": "auto",
+				"text-padding": 3,
 				"symbol-sort-key": ["-", 1, ["get", "priority"]],
-				"icon-allow-overlap": false,
-				"text-allow-overlap": false,
 			},
 			paint: {
 				"icon-color": c.chip,
-				"icon-opacity": 0.92,
-				"icon-halo-color": c.rule,
-				"icon-halo-width": 1,
-				"text-color": c.text,
+				"icon-opacity": 0.85,
+				"text-color": ["match", ["get", "flag"], "emergency", c.danger, c.text],
 			},
 		},
 		{
@@ -333,3 +413,4 @@ export function overlayLayers(c: Palette): LayerSpecification[] {
 		},
 	];
 }
+
