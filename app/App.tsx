@@ -20,6 +20,8 @@ import type { LiveAircraft, TrackPoint } from "./src/types";
 import { useLiveAircraft } from "./src/useLiveAircraft";
 import { type CoverageSettings, useCoverage } from "./src/useCoverage";
 import { useReceiverDown } from "./src/useReceiverDown";
+import WeatherCard from "./src/components/WeatherCard";
+import { useWeather } from "./src/weather";
 import { useReplay } from "./src/useReplay";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap";
@@ -38,6 +40,9 @@ function Screen() {
 	const [focus, setFocus] = useState<MapFocus | null>(null);
 	const [coverageSettings, setCoverageSettings] = useState<CoverageSettings>({ show: false, band: null });
 	const coverage = useCoverage(coverageSettings);
+	const weather = useWeather();
+	const [station, setStation] = useState<string | null>(null);
+	const metar = weather.find((m) => m.station === station);
 	const { width } = useWindowDimensions();
 	const wide = width >= WIDE;
 	const replay = useReplay();
@@ -76,8 +81,17 @@ function Screen() {
 	}, [bbox, selected, military, watch, setView]);
 
 	// a search result: centre the map on it and open its panel (US09)
+	const select = (hex: string | null) => {
+		setSelected(hex);
+		setStation(null);
+	};
+	const openStation = (code: string) => {
+		setStation(code);
+		setSelected(null);
+	};
+
 	const pick = (a: LiveAircraft) => {
-		setSelected(a.hex);
+		select(a.hex);
 		setFocus({ lon: a.lon, lat: a.lat, key: Date.now() });
 	};
 
@@ -107,8 +121,28 @@ function Screen() {
 			/>
 			<View style={styles.body}>
 				<View style={styles.map}>
-					<LiveMap aircraft={shown} selectedHex={selected} track={shownTrack} coverage={coverage.data} focus={focus} onViewport={setBbox} onSelect={setSelected} />
-					{wide ? <Legend showSources={base.length > receiverCount} floating /> : null}
+					<LiveMap
+						aircraft={shown}
+						selectedHex={selected}
+						track={shownTrack}
+						coverage={coverage.data}
+						weather={weather}
+						onSelectStation={openStation}
+						focus={focus}
+						onViewport={setBbox}
+						onSelect={select}
+					/>
+					{wide && !current && !metar ? <Legend showSources={base.length > receiverCount} floating /> : null}
+					{current && wide ? (
+						<View style={styles.side}>
+							<AircraftPanel aircraft={current} onClose={() => setSelected(null)} />
+						</View>
+					) : null}
+					{metar && wide ? (
+						<View style={[styles.side, styles.sideShort]}>
+							<WeatherCard metar={metar} onClose={() => setStation(null)} />
+						</View>
+					) : null}
 					{!replay.active ? (
 						<AlertToasts
 							alerts={alerts.alerts}
@@ -136,10 +170,9 @@ function Screen() {
 						/>
 					) : null}
 				</View>
-				{current && wide ? (
-					<View style={styles.side}>
-						<AircraftPanel aircraft={current} onClose={() => setSelected(null)} />
-					</View>
+
+				{metar && !wide ? (
+					<AircraftSheet onClose={() => setStation(null)}>{() => <WeatherCard metar={metar} onClose={() => setStation(null)} sheet />}</AircraftSheet>
 				) : null}
 				{current && !wide ? (
 					<AircraftSheet onClose={() => setSelected(null)}>
@@ -176,5 +209,7 @@ const styles = StyleSheet.create({
 	root: { flex: 1 },
 	body: { flex: 1, flexDirection: "row" },
 	map: { flex: 1 },
-	side: { width: 380 },
+	// the aircraft card floats over the left of the map, where the legend is when nothing is selected
+	side: { position: "absolute", top: 16, left: 16, bottom: 16, width: 380 },
+	sideShort: { bottom: undefined, maxHeight: "90%" },
 });

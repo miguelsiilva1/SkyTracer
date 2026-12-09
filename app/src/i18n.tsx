@@ -128,6 +128,16 @@ const en = {
 	"coverage.weak": "{dbfs} dBFS (weak)",
 	"coverage.strong": "{dbfs} dBFS (strong)",
 	"coverage.basis": "{samples} positions from {since} to {until}. Receiver location estimated from the data.",
+	"weather.observed": "Observed {time} UTC",
+	"weather.outdated": "Outdated: observed {time} UTC",
+	"weather.wind": "Wind",
+	"weather.calm": "Calm",
+	"weather.visibility": "Visibility",
+	"weather.temperature": "Temp. / dew point",
+	"weather.clouds": "Clouds",
+	"weather.noClouds": "No significant cloud",
+	"weather.source": "Source:",
+	"weather.close": "Close airport weather",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -255,6 +265,16 @@ const pt: Record<MessageKey, string> = {
 	"coverage.weak": "{dbfs} dBFS (fraco)",
 	"coverage.strong": "{dbfs} dBFS (forte)",
 	"coverage.basis": "{samples} posições de {since} a {until}. Localização do recetor estimada a partir dos dados.",
+	"weather.observed": "Observado às {time} UTC",
+	"weather.outdated": "Desatualizado: observado às {time} UTC",
+	"weather.wind": "Vento",
+	"weather.calm": "Calmo",
+	"weather.visibility": "Visibilidade",
+	"weather.temperature": "Temp. / orvalho",
+	"weather.clouds": "Nuvens",
+	"weather.noClouds": "Sem nuvens significativas",
+	"weather.source": "Fonte:",
+	"weather.close": "Fechar meteorologia do aeroporto",
 };
 
 const dictionaries: Record<Language, Partial<Record<MessageKey, string>>> = { en, pt };

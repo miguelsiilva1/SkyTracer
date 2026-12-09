@@ -26,6 +26,8 @@ import {
 	type LiveMapProps,
 	overlayLayers,
 	trackFeatures,
+	weatherFeatures,
+	weatherLayers,
 } from "./mapData";
 
 export type { LiveMapProps, MapFocus } from "./mapData";
@@ -60,6 +62,40 @@ function planeIcon(outline = false): ImageData {
 	return ctx.getImageData(0, 0, s, s);
 }
 
+/** Rounded rectangle behind the map labels, stretched around their text (only the middle stretches). */
+const CHIP_SIZE = 32;
+const CHIP_RADIUS = 8;
+function chipImage(): ImageData {
+	const ctx = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+	ctx.canvas.width = ctx.canvas.height = CHIP_SIZE;
+	ctx.fillStyle = "#fff";
+	ctx.beginPath();
+	ctx.roundRect(0, 0, CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS);
+	ctx.fill();
+	return ctx.getImageData(0, 0, CHIP_SIZE, CHIP_SIZE);
+}
+const CHIP_OPTIONS = {
+	sdf: true,
+	pixelRatio: 2,
+	stretchX: [[CHIP_RADIUS, CHIP_SIZE - CHIP_RADIUS]] as [number, number][],
+	stretchY: [[CHIP_RADIUS, CHIP_SIZE - CHIP_RADIUS]] as [number, number][],
+	content: [CHIP_RADIUS, CHIP_RADIUS, CHIP_SIZE - CHIP_RADIUS, CHIP_SIZE - CHIP_RADIUS] as [number, number, number, number],
+};
+
+/** Arrow pointing north, rotated to the direction the wind blows to. */
+function windIcon(): ImageData {
+	const s = 64;
+	const ctx = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+	ctx.canvas.width = ctx.canvas.height = s;
+	ctx.fillStyle = "#fff";
+	ctx.beginPath();
+	const shape: [number, number][] = [[32, 6], [48, 26], [37, 26], [37, 58], [27, 58], [27, 26], [16, 26]];
+	shape.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+	ctx.closePath();
+	ctx.fill();
+	return ctx.getImageData(0, 0, s, s);
+}
+
 /** Tints the base map's land and water with the theme, so map and panels read as one surface. */
 function tintBaseMap(m: MapLibre, c: Palette) {
 	for (const t of baseMapTint(m.getStyle().layers, c)) m.setPaintProperty(t.id, t.property, t.value);
@@ -70,13 +106,16 @@ function addOverlay(m: MapLibre, c: Palette, theme: ThemeName) {
 	if (tintMap[theme]) tintBaseMap(m, c);
 	if (!m.hasImage("plane")) m.addImage("plane", planeIcon(), { sdf: true });
 	if (!m.hasImage("plane-outline")) m.addImage("plane-outline", planeIcon(true), { sdf: true });
+	if (!m.hasImage("chip")) m.addImage("chip", chipImage(), CHIP_OPTIONS);
+	if (!m.hasImage("wind")) m.addImage("wind", windIcon(), { sdf: true, pixelRatio: 2 });
 	m.addSource("coverage", { type: "geojson", data: EMPTY });
+	m.addSource("weather", { type: "geojson", data: EMPTY });
 	m.addSource("track", { type: "geojson", data: EMPTY });
 	m.addSource("aircraft", { type: "geojson", data: EMPTY });
-	for (const layer of [...coverageLayers(c), ...overlayLayers(c)]) m.addLayer(layer);
+	for (const layer of [...coverageLayers(c), ...weatherLayers(c), ...overlayLayers(c)]) m.addLayer(layer);
 }
 
-export default function LiveMap({ aircraft, selectedHex, track, coverage, focus, onViewport, onSelect }: LiveMapProps) {
+export default function LiveMap({ aircraft, selectedHex, track, coverage, weather, onSelectStation, focus, onViewport, onSelect }: LiveMapProps) {
 	const { name, c } = useTheme();
 	const container = useRef<HTMLDivElement>(null);
 	const map = useRef<MapLibre | null>(null);
@@ -84,6 +123,8 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, focus,
 	palette.current = c;
 	const select = useRef(onSelect);
 	select.current = onSelect;
+	const selectStation = useRef(onSelectStation);
+	selectStation.current = onSelectStation;
 	const viewport = useRef(onViewport);
 	viewport.current = onViewport;
 	const styleName = useRef(name);
@@ -107,13 +148,16 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, focus,
 			addOverlay(m, palette.current, styleName.current);
 			setOverlay((n) => n + 1);
 		});
-		m.on("click", "aircraft", (e: MapLayerMouseEvent) => {
-			const hex = e.features?.[0]?.properties?.hex;
-			if (hex) select.current(String(hex));
+		const stations = ["weather-station", "weather-label"];
+		const pickable = ["aircraft", "aircraft-label", ...stations];
+		m.on("click", pickable, (e: MapLayerMouseEvent) => {
+			const p = e.features?.[0]?.properties;
+			if (p?.hex) select.current(String(p.hex));
+			else if (p?.station) selectStation.current?.(String(p.station));
 		});
 		m.on("click", (e: MapMouseEvent) => {
 			if (!m.getLayer("aircraft")) return;
-			if (!m.queryRenderedFeatures(e.point, { layers: ["aircraft"] }).length) select.current(null);
+			if (!m.queryRenderedFeatures(e.point, { layers: pickable }).length) select.current(null);
 		});
 		// report the area shown, with a quarter of its size as margin, so small pans need no update
 		const report = () => {
@@ -124,8 +168,8 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, focus,
 		};
 		m.on("load", report);
 		m.on("moveend", report);
-		m.on("mouseenter", "aircraft", () => (m.getCanvas().style.cursor = "pointer"));
-		m.on("mouseleave", "aircraft", () => (m.getCanvas().style.cursor = ""));
+		m.on("mouseenter", pickable, () => (m.getCanvas().style.cursor = "pointer"));
+		m.on("mouseleave", pickable, () => (m.getCanvas().style.cursor = ""));
 		map.current = m;
 		return () => m.remove();
 	}, []);
@@ -145,6 +189,12 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, focus,
 		const live = aircraft.find((a) => a.hex === selectedHex);
 		(m.getSource("track") as GeoJSONSource).setData(selectedHex ? trackFeatures(track, live) : EMPTY);
 	}, [overlay, aircraft, selectedHex, track]);
+
+	useEffect(() => {
+		const m = map.current;
+		if (!m || !overlay || !m.getSource("weather")) return;
+		(m.getSource("weather") as GeoJSONSource).setData(weatherFeatures(weather));
+	}, [overlay, weather]);
 
 	useEffect(() => {
 		const m = map.current;

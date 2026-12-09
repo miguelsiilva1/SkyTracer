@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { useT } from "../i18n";
-import { altitudeStops, font, type Palette, radius, size, space } from "../theme";
+import { altitudeStops, floating, font, type Palette, radius, size, space } from "../theme";
 import { useTheme } from "../ThemeContext";
 
 const COLORS = altitudeStops.map(([, col]) => col) as unknown as readonly [string, string, ...string[]];
@@ -63,10 +63,9 @@ const makeStyles = (c: Palette) =>
 			bottom: space[4],
 			width: LEGEND_WIDTH,
 			backgroundColor: c.surface,
-			borderWidth: 1,
-			borderColor: c.rule,
-			borderRadius: radius.md,
+			borderRadius: radius.lg,
 			padding: space[3],
+			...floating,
 		},
 		scale: { height: 6, borderRadius: radius.sm },
 		ticks: { flexDirection: "row", justifyContent: "space-between", marginTop: space[1] },

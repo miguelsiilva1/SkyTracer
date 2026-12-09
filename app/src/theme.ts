@@ -20,6 +20,7 @@ export interface Palette {
 	danger: string; // emergency squawks
 	warning: string; // reconnecting
 	selection: string; // ring around the selected aircraft
+	chip: string; // background of the labels drawn on the map
 }
 
 const light: Palette = {
@@ -34,6 +35,7 @@ const light: Palette = {
 	danger: "#C0283A",
 	warning: "#9A6A00",
 	selection: "#18242F",
+	chip: "#FFFFFF",
 };
 
 const dark: Palette = {
@@ -48,6 +50,7 @@ const dark: Palette = {
 	danger: "#F0646F",
 	warning: "#E3B341",
 	selection: "#FFFFFF",
+	chip: "#0E1822",
 };
 
 export const palettes: Record<ThemeName, Palette> = { light, dark, standard: light };
@@ -89,4 +92,10 @@ export const size = { xs: 12, sm: 14, md: 16, lg: 20, xl: 26, xxl: 34 } as const
 
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 24, 6: 32 } as const;
 
-export const radius = { sm: 2, md: 6 } as const;
+export const radius = { sm: 2, md: 6, lg: 12 } as const;
+
+/** Elevation of the panels that float over the map (one level only). */
+export const floating =
+	Platform.OS === "web"
+		? ({ boxShadow: "0 8px 24px rgba(8, 16, 24, 0.28)" } as object)
+		: { elevation: 8, shadowColor: "#08101A", shadowOpacity: 0.28, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } };

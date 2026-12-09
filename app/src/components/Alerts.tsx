@@ -6,7 +6,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Alert, AlertReason, AlertSettings } from "../alerts";
 import { type MessageKey, useT } from "../i18n";
-import { font, type Palette, radius, size, space } from "../theme";
+import { floating, font, type Palette, radius, size, space } from "../theme";
 import { useTheme } from "../ThemeContext";
 
 const MAX_WATCH = 20;
@@ -161,11 +161,10 @@ const makeStyles = (c: Palette) =>
 		toast: {
 			flexDirection: "row",
 			backgroundColor: c.surface,
-			borderWidth: 1,
-			borderColor: c.rule,
 			borderLeftWidth: 4,
 			borderLeftColor: c.blue,
 			borderRadius: radius.md,
+			...floating,
 		},
 		toastDanger: { borderLeftColor: c.danger },
 		toastBody: { flex: 1, paddingVertical: space[2], paddingHorizontal: space[3], gap: 2 },

@@ -7,7 +7,7 @@ import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Filters } from "../filters";
 import { type Language, type MessageKey, useT } from "../i18n";
-import { font, type Palette, radius, size, space, type ThemeName } from "../theme";
+import { floating, font, type Palette, radius, size, space, type ThemeName } from "../theme";
 import { useTheme } from "../ThemeContext";
 import type { ConnectionStatus, LiveAircraft } from "../types";
 import type { AlertSettings } from "../alerts";
@@ -214,11 +214,12 @@ export default function TopBar(p: TopBarProps) {
 					{brand}
 					<View style={s.search}>{search}</View>
 					<View style={s.menus}>
-						{menuButton("filters", t("section.filters"), nFilters)}
-						{menuButton("alerts", t("section.alerts"), nAlerts)}
-						{menuButton("coverage", t("section.coverage"), p.coverage.settings.show ? 1 : 0)}
+						<View style={s.group}>
+							{menuButton("filters", t("section.filters"), nFilters)}
+							{menuButton("alerts", t("section.alerts"), nAlerts)}
+							{menuButton("coverage", t("section.coverage"), p.coverage.settings.show ? 1 : 0)}
+						</View>
 						{replayButton}
-						<View style={s.divider} />
 						{menuButton("settings", t("section.settings"))}
 					</View>
 				</View>
@@ -253,11 +254,12 @@ const makeStyles = (c: Palette) =>
 		dot: { width: 8, height: 8, borderRadius: 4 },
 		statusText: { flexShrink: 1, fontFamily: font.text, fontSize: size.xs, color: c.textMuted },
 		search: { flexGrow: 1, flexShrink: 1, minWidth: 200, maxWidth: 420 },
-		menus: { flexDirection: "row", alignItems: "center", gap: space[1], marginLeft: "auto" },
-		divider: { width: 1, height: 20, backgroundColor: c.rule, marginHorizontal: space[1] },
-		button: { borderRadius: radius.md, paddingVertical: space[2], paddingHorizontal: space[3] },
-		buttonHover: { backgroundColor: c.surfaceSunk },
-		buttonOn: { backgroundColor: c.text },
+		menus: { flexDirection: "row", alignItems: "center", gap: space[2], marginLeft: "auto" },
+		// the panels that open under the bar sit together, as one segmented control
+		group: { flexDirection: "row", gap: 2, padding: 3, borderRadius: radius.lg, backgroundColor: c.surfaceSunk },
+		button: { borderRadius: radius.md + 2, paddingVertical: space[1] + 2, paddingHorizontal: space[3] },
+		buttonHover: { backgroundColor: c.bg },
+		buttonOn: { backgroundColor: c.blue },
 		buttonText: { fontFamily: font.text, fontSize: size.sm, color: c.text },
 		buttonTextOn: { color: c.surface, fontWeight: "700" },
 		count: { fontFamily: font.code, fontSize: size.xs, color: c.blue, fontWeight: "700" },
@@ -266,13 +268,12 @@ const makeStyles = (c: Palette) =>
 		dropdown: {
 			position: "absolute",
 			top: "100%",
-			marginTop: space[1],
+			marginTop: space[2],
 			backgroundColor: c.surface,
-			borderWidth: 1,
-			borderColor: c.rule,
-			borderRadius: radius.md,
+			borderRadius: radius.lg,
 			padding: space[4],
 			gap: space[3],
+			...floating,
 		},
 		dropdownWide: { right: space[4], width: 340 },
 		dropdownCompact: { left: space[2], right: space[2], maxHeight: 520, padding: 0 },
