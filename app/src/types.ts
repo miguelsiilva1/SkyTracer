@@ -40,15 +40,21 @@ export interface LiveAircraft {
 	photo_url: string | null;
 	photo_credit: string | null;
 	photo_link: string | null;
+	/** Representative photo of the aircraft type (Wikipedia), only when the aircraft has none of its own. */
+	type_photo?: { url: string; credit: string; link: string } | null;
 	airline_name: string | null;
 	airline_icao: string | null;
 	airline_iata: string | null;
 	origin_icao: string | null;
 	origin_iata: string | null;
 	origin_name: string | null;
+	origin_lat?: number | null;
+	origin_lon?: number | null;
 	dest_icao: string | null;
 	dest_iata: string | null;
 	dest_name: string | null;
+	dest_lat?: number | null;
+	dest_lon?: number | null;
 	/** Military aircraft, from the adsb.fi database (absent in older API versions). */
 	military?: boolean;
 	extra: ExtraParameters | null;

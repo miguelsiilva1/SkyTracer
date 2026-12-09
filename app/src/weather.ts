@@ -35,3 +35,28 @@ export function useWeather(): Metar[] {
 	}, []);
 	return metars;
 }
+
+const ICAO = /^[A-Z]{4}$/;
+
+/**
+ * METARs of the origin and destination airports of the open aircraft (US11), fetched when the route
+ * changes and refreshed every 10 minutes; the backend caches them per airport.
+ */
+export function useRouteWeather(origin: string | null, dest: string | null): { origin?: Metar; dest?: Metar } {
+	const [metars, setMetars] = useState<Metar[]>([]);
+	const ids = [origin, dest].filter((x): x is string => !!x && ICAO.test(x));
+	const key = ids.join(",");
+	useEffect(() => {
+		setMetars([]);
+		if (!key) return;
+		const ctrl = new AbortController();
+		const load = () => fetchWeather(ctrl.signal, key.split(",")).then(setMetars).catch(() => {});
+		load();
+		const timer = setInterval(load, REFRESH_MS);
+		return () => {
+			ctrl.abort();
+			clearInterval(timer);
+		};
+	}, [key]);
+	return { origin: metars.find((m) => m.station === origin), dest: metars.find((m) => m.station === dest) };
+}

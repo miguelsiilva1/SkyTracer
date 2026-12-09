@@ -1,6 +1,6 @@
 /**
  * Application bar across the top of the screen: title and connection state, search, and menus
- * (filters, alerts, coverage, settings) that open under it; replay starts from the bar. On narrow screens
+ * (filters, favourites, coverage, settings) that open under it; replay starts from the bar. On narrow screens
  * the search goes to a second row and the menus are grouped in a single one.
  */
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -10,11 +10,11 @@ import { type Language, type MessageKey, useT } from "../i18n";
 import { floating, font, type Palette, radius, size, space, type ThemeName } from "../theme";
 import { useTheme } from "../ThemeContext";
 import type { ConnectionStatus, LiveAircraft } from "../types";
-import type { AlertSettings } from "../alerts";
+import type { Favourites } from "../favourites";
 import type { Coverage } from "../types";
 import type { CoverageSettings } from "../useCoverage";
-import { AlertControls } from "./Alerts";
 import { CoverageControls } from "./Coverage";
+import { FavouriteControls } from "./Favourites";
 import Legend from "./Legend";
 import { activeFilters, FilterControls, Row, SearchBox } from "./SearchFilters";
 import Segmented from "./Segmented";
@@ -30,7 +30,7 @@ const LANGUAGES: { value: Language; label: string }[] = [
 const hovered = (state: object) => (state as { hovered?: boolean }).hovered === true;
 
 export type SourceFilter = "all" | "receiver";
-type Menu = "filters" | "alerts" | "coverage" | "settings" | "all";
+type Menu = "filters" | "favourites" | "coverage" | "settings" | "all";
 
 interface TopBarProps {
 	receiverCount: number;
@@ -48,8 +48,7 @@ interface TopBarProps {
 	compact: boolean;
 	replayAt: number | null; // replay time, or null when live
 	onReplay: () => void;
-	alertSettings: AlertSettings;
-	onAlertSettings: (s: AlertSettings) => void;
+	favourites: Favourites;
 	coverage: { settings: CoverageSettings; data: Coverage | null; loading: boolean; error: boolean };
 	onCoverage: (s: CoverageSettings) => void;
 }
@@ -65,8 +64,6 @@ export default function TopBar(p: TopBarProps) {
 	const dot = p.status === "live" && p.replayAt === null && !receiverDown ? c.blue : c.warning;
 	const hasNetwork = p.networkCount > 0;
 	const nFilters = activeFilters(p.filters, p.sources);
-	const a = p.alertSettings;
-	const nAlerts = (a.emergency ? 1 : 0) + (a.military ? 1 : 0) + a.watch.length;
 
 	// on the web a menu closes with a click outside the bar or the Escape key
 	useEffect(() => {
@@ -109,7 +106,15 @@ export default function TopBar(p: TopBarProps) {
 			total={p.total}
 		/>
 	);
-	const alerts = <AlertControls settings={p.alertSettings} onChange={p.onAlertSettings} />;
+	const favourites = (
+		<FavouriteControls
+			favourites={p.favourites}
+			onPick={(a) => {
+				setMenu(null);
+				p.onPick(a);
+			}}
+		/>
+	);
 	const coverage = <CoverageControls {...p.coverage} onChange={p.onCoverage} />;
 	const settings = (
 		<View style={s.settings}>
@@ -187,14 +192,14 @@ export default function TopBar(p: TopBarProps) {
 		dropdown = (
 			<>
 				{section("filters", t("section.filters"), filters, true)}
-				{section("alerts", t("section.alerts"), alerts)}
+				{section("favourites", t("section.favourites"), favourites)}
 				{section("coverage", t("section.coverage"), coverage)}
 				{section("legend", t("section.legend"), <Legend showSources={hasNetwork} />)}
 				{section("settings", t("section.settings"), settings)}
 			</>
 		);
 	else if (menu === "filters") dropdown = filters;
-	else if (menu === "alerts") dropdown = alerts;
+	else if (menu === "favourites") dropdown = favourites;
 	else if (menu === "coverage") dropdown = coverage;
 	else if (menu === "settings") dropdown = settings;
 
@@ -216,7 +221,7 @@ export default function TopBar(p: TopBarProps) {
 					<View style={s.menus}>
 						<View style={s.group}>
 							{menuButton("filters", t("section.filters"), nFilters)}
-							{menuButton("alerts", t("section.alerts"), nAlerts)}
+							{menuButton("favourites", t("section.favourites"), p.favourites.entries.length)}
 							{menuButton("coverage", t("section.coverage"), p.coverage.settings.show ? 1 : 0)}
 						</View>
 						{replayButton}

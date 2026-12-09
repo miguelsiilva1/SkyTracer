@@ -25,6 +25,7 @@ import {
 	EMPTY,
 	type LiveMapProps,
 	overlayLayers,
+	routeFeatures,
 	trackFeatures,
 	weatherFeatures,
 	weatherLayers,
@@ -110,6 +111,7 @@ function addOverlay(m: MapLibre, c: Palette, theme: ThemeName) {
 	if (!m.hasImage("wind")) m.addImage("wind", windIcon(), { sdf: true, pixelRatio: 2 });
 	m.addSource("coverage", { type: "geojson", data: EMPTY });
 	m.addSource("weather", { type: "geojson", data: EMPTY });
+	m.addSource("route", { type: "geojson", data: EMPTY });
 	m.addSource("track", { type: "geojson", data: EMPTY });
 	m.addSource("aircraft", { type: "geojson", data: EMPTY });
 	for (const layer of [...coverageLayers(c), ...weatherLayers(c), ...overlayLayers(c)]) m.addLayer(layer);
@@ -188,6 +190,7 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 		m.setFilter("selected", ["==", ["get", "hex"], selectedHex ?? ""]);
 		const live = aircraft.find((a) => a.hex === selectedHex);
 		(m.getSource("track") as GeoJSONSource).setData(selectedHex ? trackFeatures(track, live) : EMPTY);
+		(m.getSource("route") as GeoJSONSource).setData(routeFeatures(live));
 	}, [overlay, aircraft, selectedHex, track]);
 
 	useEffect(() => {

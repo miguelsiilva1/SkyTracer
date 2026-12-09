@@ -9,21 +9,26 @@
  *
  * Every live aircraft carries its `source`: "receiver" (the course receiver in Porto) or
  * "adsb.fi" (seen only by the network, shown live and never stored). Receiver aircraft may also
- * carry `extra` parameters from adsb.fi, labelled with `extra_source`.
+ * carry `extra` parameters from adsb.fi, labelled with `extra_source`. Network-only aircraft keep a
+ * short trail in memory, so they also have a track.
  */
 import type { WebSocket } from "ws";
 import { Collector, type LiveAircraft } from "./collector";
 import type { Config } from "./config";
 import { analyseCoverage, type CoverageCell } from "./coverage";
 import { type AircraftState, parseSnapshot } from "./dump1090";
-import { Enricher } from "./enrichment/enricher";
+import { Enricher, type InView } from "./enrichment/enricher";
 import { ApiGate } from "./enrichment/http";
 import { hasExtra, NETWORK_NAME, type NetworkAircraft, parseNetwork } from "./network";
 import { inList, Supabase } from "./supabase";
-import { type Metar, METAR_URL, parseMetars } from "./weather";
+import { Trails } from "./trails";
+import { type Metar, METAR_STATIONS, METAR_URL, MetarCache, metarUrl, parseMetars, STATION_ID } from "./weather";
 
 const ADSBDB_URL = "https://api.adsbdb.com/v0";
 const PLANESPOTTERS_URL = "https://api.planespotters.net/pub/photos";
+const WIKIPEDIA_URL = "https://en.wikipedia.org";
+const WIKIPEDIA_INTERVAL_MS = 2000; // Wikipedia throttles bursts: well below its limits
+const MAX_WEATHER_IDS = 4;
 const LIVE_MAX_AGE_S = 60;
 const FETCH_TIMEOUT_MS = 5_000;
 const WS_MAX_BUFFERED_BYTES = 1_000_000; // a client this far behind is dropped
@@ -50,6 +55,8 @@ export class Tracker {
 	private running = false;
 	private metars: Metar[] = [];
 	private nextMetarRead = 0;
+	private readonly metarCache = new MetarCache();
+	private readonly trails = new Trails();
 	private coverageGrid: { at: number; rows: Promise<CoverageCell[]> } | null = null;
 
 	constructor(private readonly cfg: Config) {
@@ -61,10 +68,15 @@ export class Tracker {
 		});
 		this.enricher = new Enricher(
 			this.db,
-			{ adsbdb: new ApiGate(this.cfg.userAgent), planespotters: new ApiGate(this.cfg.userAgent) },
+			{
+				adsbdb: new ApiGate(this.cfg.userAgent),
+				planespotters: new ApiGate(this.cfg.userAgent),
+				wikipedia: new ApiGate(this.cfg.userAgent, WIKIPEDIA_INTERVAL_MS),
+			},
 			{
 				adsbdbUrl: ADSBDB_URL,
 				planespottersUrl: PLANESPOTTERS_URL,
+				wikipediaUrl: WIKIPEDIA_URL,
 				aircraftTtlMs: this.cfg.aircraftTtlMs,
 				routeTtlMs: this.cfg.routeTtlMs,
 			},
@@ -121,8 +133,7 @@ export class Tracker {
 		if (now >= this.nextMetarRead) await this.readWeather(now);
 
 		try {
-			const networkOnly = [...this.network.values()].map((n) => n.state).filter((s) => !this.collector.live.has(s.hex));
-			await this.enricher.step(this.collector.live.values(), now, networkOnly);
+			await this.enricher.step(this.receiverInView(), now, this.networkInView());
 		} catch (err) {
 			console.warn(`enrichment failed: ${err}`);
 		}
@@ -168,6 +179,47 @@ export class Tracker {
 		ws.send(this.liveMessage(Date.now()));
 	}
 
+	/** Receiver aircraft to enrich, with the identification adsb.fi already gives for them. */
+	private receiverInView(): InView[] {
+		return [...this.collector.live.values()].map((l) => {
+			const n = this.network.get(l.hex);
+			return { hex: l.hex, callsign: l.callsign, registration: n?.registration, icao_type: n?.icao_type, type_name: n?.type_name };
+		});
+	}
+
+	/**
+	 * Network-only aircraft to enrich: those some client is looking at (or needs for its alerts)
+	 * come first, so the aircraft on screen get their photos before the rest of the network.
+	 */
+	private networkInView(): InView[] {
+		const list = [...this.network.values()].filter((n) => !this.collector.live.has(n.state.hex));
+		const views = [...this.clients.values()].filter((v): v is View => v !== null);
+		const visible = new Set<string>();
+		if (views.length) {
+			const viewable = list.map((n) => ({
+				hex: n.state.hex,
+				source: NETWORK_NAME,
+				lat: n.state.lat,
+				lon: n.state.lon,
+				squawk: n.state.squawk,
+				military: n.military,
+				registration: n.registration,
+				icao_type: n.icao_type,
+				callsign: n.state.callsign,
+			}));
+			for (const v of views) for (const a of inView(viewable, v)) visible.add(a.hex);
+		}
+		const first = list.filter((n) => visible.has(n.state.hex));
+		const rest = list.filter((n) => !visible.has(n.state.hex));
+		return [...first, ...rest].map((n) => ({
+			hex: n.state.hex,
+			callsign: n.state.callsign,
+			registration: n.registration,
+			icao_type: n.icao_type,
+			type_name: n.type_name,
+		}));
+	}
+
 	/** Replaces the snapshot of one area and merges all areas; on failure the old one simply ages out. */
 	private async readNetwork(url: string, now: number): Promise<void> {
 		try {
@@ -187,6 +239,8 @@ export class Tracker {
 				}
 			this.network = merged;
 			this.lastNetworkRead = now;
+			for (const n of merged.values()) if (!this.collector.live.has(n.state.hex)) this.trails.record(n.state, now);
+			this.trails.prune(now);
 		} catch (err) {
 			console.warn(`${NETWORK_NAME} read failed: ${err}`);
 		}
@@ -202,11 +256,38 @@ export class Tracker {
 			});
 			if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
 			const metars = parseMetars(await resp.json());
-			if (metars.length) this.metars = metars;
+			if (metars.length) {
+				this.metars = metars;
+				this.metarCache.put(Object.keys(METAR_STATIONS), metars, now);
+			}
 			this.nextMetarRead = now + METAR_INTERVAL_MS;
 		} catch (err) {
 			console.warn(`METAR read failed: ${err}`);
 		}
+	}
+
+	/**
+	 * Latest METAR of any airports (`ids` already validated), from the cache when read less than 10
+	 * minutes ago; the others in one request. If the data API fails the last known ones are returned.
+	 */
+	private async weatherFor(ids: string[], now: number): Promise<Response> {
+		const missing = this.metarCache.missing(ids, now);
+		if (missing.length) {
+			try {
+				const resp = await fetch(metarUrl(missing), {
+					headers: { "User-Agent": this.cfg.userAgent },
+					signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+				});
+				if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+				this.metarCache.put(missing, parseMetars(await resp.json()), now);
+			} catch (err) {
+				console.warn(`METAR read failed (${missing.join(",")}): ${err}`);
+				const known = this.metarCache.get(ids);
+				if (!known.length) return Response.json({ detail: "Weather service unavailable" }, { status: 502 });
+				return Response.json(known);
+			}
+		}
+		return Response.json(this.metarCache.get(ids));
 	}
 
 	/** Writes the buffered history to Supabase; on failure it is kept for the next flush. */
@@ -250,6 +331,7 @@ export class Tracker {
 		const r = l.callsign ? this.enricher.routes.get(l.callsign) : null;
 		const route = r && r.status === "ok" ? r : null;
 		const extra = n && hasExtra(n.extra) ? n.extra : null;
+		const icaoType = e?.icao_type ?? n?.icao_type ?? null;
 		return {
 			hex: l.hex,
 			source,
@@ -268,7 +350,7 @@ export class Tracker {
 			seen_at: iso(l.seenAt),
 			pos_at: iso(l.posAt),
 			registration: e?.registration ?? n?.registration ?? null,
-			icao_type: e?.icao_type ?? n?.icao_type ?? null,
+			icao_type: icaoType,
 			type_name: e?.type_name ?? n?.type_name ?? null,
 			manufacturer: e?.manufacturer ?? null,
 			operator: e?.operator ?? null,
@@ -276,6 +358,8 @@ export class Tracker {
 			photo_url: e?.photo_url ?? null,
 			photo_credit: e?.photo_credit ?? null,
 			photo_link: e?.photo_link ?? null,
+			// a representative photo of the type, only while the aircraft has no photo of its own
+			type_photo: e?.photo_url ? null : this.enricher.typePhoto(icaoType),
 			airline_name: route?.airline_name ?? null,
 			airline_icao: route?.airline_icao ?? null,
 			airline_iata: route?.airline_iata ?? null,
@@ -316,10 +400,16 @@ export class Tracker {
 		const hexes = [...new Set(positions.map((p) => p.hex))].filter((h) => HEX.test(h));
 		const callsigns = [...new Set(positions.map((p) => p.callsign))].filter((c): c is string => !!c && CALLSIGN.test(c));
 		const [aircraft, routes] = await Promise.all([
-			hexes.length ? this.db.selectAll("aircraft", `select=${REPLAY_AIRCRAFT}&hex=in.${inList(hexes)}`) : [],
+			hexes.length ? this.db.selectAll<{ photo_url: string | null; icao_type: string | null }>("aircraft", `select=${REPLAY_AIRCRAFT}&hex=in.${inList(hexes)}`) : [],
 			callsigns.length ? this.db.selectAll("flight_route", `select=${REPLAY_ROUTE}&status=eq.ok&callsign=in.${inList(callsigns)}`) : [],
 		]);
-		return { from: new Date(from).toISOString(), until, positions, aircraft, routes };
+		return {
+			from: new Date(from).toISOString(),
+			until,
+			positions,
+			aircraft: aircraft.map((a) => ({ ...a, type_photo: a.photo_url ? null : this.enricher.typePhoto(a.icao_type) })),
+			routes,
+		};
 	}
 
 	/** The coverage grid (US17), read from Supabase at most once every COVERAGE_TTL_MS. */
@@ -370,7 +460,14 @@ export class Tracker {
 			return Response.json(await this.replay(from, minutes));
 		}
 
-		if (path === "/weather") return Response.json(this.metars);
+		if (path === "/weather") {
+			const raw = url.searchParams.get("ids");
+			if (raw === null) return Response.json(this.metars);
+			const ids = [...new Set(raw.split(",").map((id) => id.trim().toUpperCase()))];
+			if (!ids.length || ids.length > MAX_WEATHER_IDS || !ids.every((id) => STATION_ID.test(id)))
+				return invalid(`ids must be 1 to ${MAX_WEATHER_IDS} ICAO airport codes separated by commas`);
+			return this.weatherFor(ids, now);
+		}
 
 		if (path === "/coverage") {
 			const raw = url.searchParams.get("band");
@@ -386,13 +483,13 @@ export class Tracker {
 			if (match[2]) {
 				const minutes = intParam(url, "minutes", 60, 1, 1440);
 				if (minutes === null) return invalid("minutes must be an integer between 1 and 1440");
-				const since = new Date(now - minutes * 60_000).toISOString();
-				return Response.json(
-					await this.db.select(
-						"position",
-						`select=ts,lat,lon,altitude_ft,speed_kt,track_deg,on_ground&hex=eq.${hex}&ts=gt.${since}&order=ts`,
-					),
+				const since = now - minutes * 60_000;
+				const stored = await this.db.select(
+					"position",
+					`select=ts,lat,lon,altitude_ft,speed_kt,track_deg,on_ground&hex=eq.${hex}&ts=gt.${new Date(since).toISOString()}&order=ts`,
 				);
+				// aircraft seen only by the network: its trail kept in memory
+				return Response.json(stored.length ? stored : this.trails.get(hex, since));
 			}
 			const rows = await this.db.select<Record<string, unknown>>(
 				"aircraft",
@@ -405,7 +502,9 @@ export class Tracker {
 				if (n) return Response.json({ hex, source: NETWORK_NAME, live: this.present(fromNetwork(n.state), NETWORK_NAME, n) });
 				return Response.json({ detail: "Unknown aircraft" }, { status: 404 });
 			}
-			return Response.json({ ...rows[0], live: live ? this.present(live, "receiver") : null });
+			const row = rows[0]!;
+			const typePhoto = row.photo_url ? null : this.enricher.typePhoto(row.icao_type as string | null);
+			return Response.json({ ...row, type_photo: typePhoto, live: live ? this.present(live, "receiver") : null });
 		}
 
 		return Response.json({ detail: "Not found" }, { status: 404 });

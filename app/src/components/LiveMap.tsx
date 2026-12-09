@@ -18,6 +18,7 @@ import {
 	EMPTY,
 	type LiveMapProps,
 	overlayLayers,
+	routeFeatures,
 	trackFeatures,
 	weatherFeatures,
 	weatherLayers,
@@ -128,7 +129,12 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 						<Layer key={spec.id} {...(spec as LayerProps)} />
 					))}
 				</GeoJSONSource>
+				<GeoJSONSource id="route" data={routeFeatures(live)}>
+					{layer("route")}
+					{layer("route-dest")}
+				</GeoJSONSource>
 				<GeoJSONSource id="track" data={selectedHex ? trackFeatures(track, live) : EMPTY}>
+					{layer("track-casing")}
 					{layer("track")}
 				</GeoJSONSource>
 				<GeoJSONSource
@@ -140,6 +146,7 @@ export default function LiveMap({ aircraft, selectedHex, track, coverage, weathe
 						if (hex) onSelect(String(hex));
 					}}
 				>
+					{layer("highlight")}
 					{layer("selected")}
 					{layer("aircraft-label")}
 					{layer("aircraft")}

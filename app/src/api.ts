@@ -38,8 +38,10 @@ export async function fetchCoverage(band: number | null, signal?: AbortSignal): 
 }
 
 /** Latest METAR of the airports of the region (US11). */
-export async function fetchWeather(signal?: AbortSignal): Promise<Metar[]> {
-	const resp = await fetch(`${API_URL}/weather`, { signal });
+/** METARs of the region, or of the given airports (ICAO codes, at most 4). */
+export async function fetchWeather(signal?: AbortSignal, ids?: string[]): Promise<Metar[]> {
+	const query = ids?.length ? `?ids=${ids.map(encodeURIComponent).join(",")}` : "";
+	const resp = await fetch(`${API_URL}/weather${query}`, { signal });
 	if (!resp.ok) throw new Error(`weather: HTTP ${resp.status}`);
 	return resp.json();
 }

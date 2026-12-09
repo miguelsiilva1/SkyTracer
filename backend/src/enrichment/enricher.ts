@@ -1,15 +1,20 @@
 /**
- * Enrichment of the aircraft the receiver is currently seeing: aircraft data and photo
- * (adsbdb + planespotters) and the route of each callsign (adsbdb).
+ * Enrichment of the aircraft in view: aircraft data and photo (adsbdb + planespotters), the route
+ * of each callsign (adsbdb) and a representative photo of each aircraft type (Wikipedia).
+ *
+ * The photo of the aircraft itself is searched in this order: planespotters by hex, planespotters
+ * by registration, the photo adsbdb links. Until one is found (or when none exists) the type photo
+ * stands in; it is kept in memory per ICAO type and never stored as the aircraft's photo.
  *
  * Results are cached in the database (configurable TTL) and in memory. "Not found" is cached
  * too, so it is not requested again; errors are retried after one hour. At most one request
  * per API is made on each tick, which keeps well below one request per second per API.
  */
 import { type Supabase, inList } from "../supabase";
-import { type AircraftInfo, type RouteInfo, parseAircraft, parseRoute } from "./adsbdb";
+import { type AircraftInfo, type RouteInfo, parseAircraft, parseAircraftPhoto, parseRoute } from "./adsbdb";
 import type { ApiGate, Fetched } from "./http";
 import { type Photo, parsePhoto } from "./planespotters";
+import { ICAO_TYPE, parseSearch, parseSummary, type TypePhoto, typeRequest } from "./wikipedia";
 
 export type EnrichStatus = "ok" | "not_found" | "error";
 
@@ -29,6 +34,7 @@ export interface RouteEnrichment extends RouteInfo {
 export interface EnricherOptions {
 	adsbdbUrl: string;
 	planespottersUrl: string;
+	wikipediaUrl: string;
 	aircraftTtlMs: number;
 	routeTtlMs: number;
 }
@@ -37,12 +43,19 @@ export interface EnricherOptions {
 export interface InView {
 	hex: string;
 	callsign: string | null;
+	// identification already known from the adsb.fi network, used until adsbdb answers
+	registration?: string | null;
+	icao_type?: string | null;
+	type_name?: string | null;
 }
 
 export interface Apis {
 	adsbdb: ApiGate;
 	planespotters: ApiGate;
+	wikipedia: ApiGate;
 }
+
+const REGISTRATION = /^[A-Z0-9][A-Z0-9-]{1,9}$/;
 
 const ERROR_RETRY_MS = 3_600_000;
 /** Temporary failures (429, 5xx, network) tolerated per item before it is cached as an error. */
@@ -98,6 +111,13 @@ export class Enricher {
 	readonly routes = new Map<string, RouteEnrichment | null>(); // null = no row in the database yet
 	private readonly retries = new Map<string, number>();
 	private readonly persist = new Set<string>();
+	private readonly hints = new Map<string, InView>();
+	/** Hexes whose exact photo search is over (found or not): negative results are not asked again. */
+	private readonly photoSearched = new Set<string>();
+	/** adsbdb photos waiting for the planespotters lookup by registration, which comes first. */
+	private readonly adsbdbPhotos = new Map<string, Photo>();
+	/** Type photos per ICAO type; null = none found (not asked again). */
+	private readonly typePhotos = new Map<string, TypePhoto | null>();
 
 	constructor(
 		private readonly db: Supabase,
@@ -109,24 +129,37 @@ export class Enricher {
 	 * One pass: loads unknown keys from the database and makes at most one lookup per API.
 	 * Aircraft seen by the receiver come first; `others` (seen only by the adsb.fi network) are
 	 * enriched afterwards and their aircraft data is kept in memory only, so the database holds
-	 * nothing about aircraft the receiver never saw.
+	 * nothing about aircraft the receiver never saw. The exact photo and the type photo searches
+	 * run alongside, each through its own API, in the same order.
 	 */
 	async step(receiver: Iterable<InView>, now: number, others: Iterable<InView> = []): Promise<void> {
 		const hexes: string[] = [];
 		const callsigns = new Set<string>();
 		this.persist.clear();
+		this.hints.clear();
 		for (const a of receiver) {
 			hexes.push(a.hex);
 			this.persist.add(a.hex);
+			this.hints.set(a.hex, a);
 			if (a.callsign) callsigns.add(a.callsign);
 		}
 		for (const a of others) {
 			if (this.persist.has(a.hex)) continue;
 			hexes.push(a.hex);
+			this.hints.set(a.hex, a);
 			if (a.callsign) callsigns.add(a.callsign);
 		}
 		await this.loadCached(hexes, callsigns);
+		// planespotters serves both the first lookup and the one by registration: one after the other
+		await Promise.all([this.identify(hexes, callsigns, now).then(() => this.findExactPhoto(hexes, now)), this.findTypePhoto(hexes, now)]);
+	}
 
+	/** Representative photo of an ICAO type, when one is known. */
+	typePhoto(icaoType: string | null | undefined): TypePhoto | null {
+		return (icaoType && this.typePhotos.get(icaoType)) || null;
+	}
+
+	private async identify(hexes: string[], callsigns: Set<string>, now: number): Promise<void> {
 		const { adsbdb, planespotters } = this.apis;
 		const hex = hexes.find((h) => {
 			const a = this.aircraft.get(h);
@@ -141,6 +174,65 @@ export class Enricher {
 			return r === null || (r !== undefined && isDue(r.status, r.fetched_at, this.opts.routeTtlMs, now));
 		});
 		if (callsign && adsbdb.ready(now)) await this.enrichRoute(callsign, now);
+	}
+
+	/**
+	 * Next fallback for the first identified aircraft still without a photo: planespotters by
+	 * registration, then the photo adsbdb links. Each aircraft goes through this once.
+	 */
+	private async findExactPhoto(hexes: string[], now: number): Promise<void> {
+		for (const hex of hexes) {
+			const a = this.aircraft.get(hex);
+			if (!a || a.enrich_status === null || a.photo_url || this.photoSearched.has(hex)) continue;
+			const reg = (a.registration ?? this.hints.get(hex)?.registration ?? "").trim().toUpperCase();
+			if (REGISTRATION.test(reg)) {
+				const { planespotters } = this.apis;
+				if (!planespotters.ready(now)) return;
+				const result = await planespotters.getJson(`${this.opts.planespottersUrl}/reg/${encodeURIComponent(reg)}`, now);
+				if (this.settle(`p:${hex}`, [result]) === null) return;
+				const photo = result.kind === "ok" ? parsePhoto(result.data) : null;
+				return this.foundPhoto(hex, photo ?? this.adsbdbPhotos.get(hex) ?? null);
+			}
+			// no registration to search: the next aircraft may still use this tick's request
+			const linked = this.adsbdbPhotos.get(hex);
+			if (linked) return this.foundPhoto(hex, linked);
+			this.photoSearched.add(hex);
+		}
+	}
+
+	/** Ends the exact photo search of an aircraft, keeping (and storing) the photo when there is one. */
+	private async foundPhoto(hex: string, photo: Photo | null): Promise<void> {
+		this.photoSearched.add(hex);
+		this.adsbdbPhotos.delete(hex);
+		const a = this.aircraft.get(hex);
+		if (!a || !photo) return;
+		const row = { ...a, ...photo, enrich_status: a.enrich_status === "not_found" ? "ok" : a.enrich_status };
+		this.aircraft.set(hex, row);
+		if (this.persist.has(hex)) await this.save("save_aircraft_enrichment", row);
+	}
+
+	/** Looks up the photo of the first type in view without one (Wikipedia, cached per ICAO type). */
+	private async findTypePhoto(hexes: string[], now: number): Promise<void> {
+		for (const h of hexes) {
+			const a = this.aircraft.get(h);
+			const hint = this.hints.get(h);
+			if (a?.photo_url) continue;
+			const type = (a?.icao_type ?? hint?.icao_type ?? "").trim().toUpperCase();
+			if (!ICAO_TYPE.test(type) || this.typePhotos.has(type)) continue;
+			const name = a?.type_name ? [a.manufacturer, a.type_name].filter(Boolean).join(" ") : (hint?.type_name ?? null);
+			const request = typeRequest(this.opts.wikipediaUrl, type, name);
+			if (!request) {
+				this.typePhotos.set(type, null); // nothing to search with
+				continue;
+			}
+			const { wikipedia } = this.apis;
+			if (!wikipedia.ready(now)) return;
+			const result = await wikipedia.getJson(request.url, now);
+			if (this.settle(`w:${type}`, [result]) === null) return;
+			const data = result.kind === "ok" ? result.data : null;
+			this.typePhotos.set(type, data === null ? null : request.search ? parseSearch(data, name) : parseSummary(data));
+			return;
+		}
 	}
 
 	/**
@@ -207,6 +299,8 @@ export class Enricher {
 			const parsedInfo = info.kind === "ok" ? parseAircraft(info.data) : null;
 			const parsedPhoto = photo.kind === "ok" ? parsePhoto(photo.data) : null;
 			Object.assign(row, parsedInfo ?? {}, parsedPhoto ?? {});
+			const linked = !parsedPhoto && info.kind === "ok" ? parseAircraftPhoto(info.data) : null;
+			if (linked) this.adsbdbPhotos.set(hex, linked);
 			if (!parsedInfo && !parsedPhoto) status = "not_found";
 		}
 		row.enrich_status = status;

@@ -5,7 +5,10 @@
  */
 import { Platform } from "react-native";
 
-/** light: chart paper; dark: instrument panel; standard: a regular street map with the light panels. */
+/**
+ * light: chart paper; dark: instrument panel; standard: a regular street map with the light panels.
+ * Both palettes stay low in saturation, so the altitude colours of the aircraft carry the colour on the map.
+ */
 export type ThemeName = "light" | "dark" | "standard";
 
 export interface Palette {
@@ -21,36 +24,45 @@ export interface Palette {
 	warning: string; // reconnecting
 	selection: string; // ring around the selected aircraft
 	chip: string; // background of the labels drawn on the map
+	land: string; // base map tint: land, sea and roads
+	water: string;
+	road: string;
 }
 
 const light: Palette = {
-	bg: "#E9EDEA",
-	surface: "#F6F8F6",
-	surfaceSunk: "#E1E6E2",
-	rule: "#C3CCC6",
-	text: "#18242F",
-	textMuted: "#55636F",
-	blue: "#1E5C99",
-	magenta: "#A8246F",
-	danger: "#C0283A",
-	warning: "#9A6A00",
-	selection: "#18242F",
+	bg: "#EEF1F3",
+	surface: "#FBFCFC",
+	surfaceSunk: "#EFF2F4",
+	rule: "#D5DCE1",
+	text: "#1C2731",
+	textMuted: "#5D6A76",
+	blue: "#2E6DAD",
+	magenta: "#AE4A82",
+	danger: "#C7424F",
+	warning: "#946A0E",
+	selection: "#1C2731",
 	chip: "#FFFFFF",
+	land: "#ECEFF1",
+	water: "#CEDBE5",
+	road: "#D6DCE1",
 };
 
 const dark: Palette = {
-	bg: "#172532",
-	surface: "#1D2E3D",
-	surfaceSunk: "#16232F",
-	rule: "#2F4456",
-	text: "#E4EAEF",
-	textMuted: "#9AABBA",
-	blue: "#79AEE0",
-	magenta: "#E06BAE",
-	danger: "#F0646F",
-	warning: "#E3B341",
+	bg: "#1A232D",
+	surface: "#222D38",
+	surfaceSunk: "#1B252F",
+	rule: "#334250",
+	text: "#E3E8ED",
+	textMuted: "#99A6B3",
+	blue: "#86B4E3",
+	magenta: "#DE82B5",
+	danger: "#EC6B73",
+	warning: "#DDB04F",
 	selection: "#FFFFFF",
-	chip: "#0E1822",
+	chip: "#1B252F",
+	land: "#24303B",
+	water: "#131A21",
+	road: "#33414E",
 };
 
 export const palettes: Record<ThemeName, Palette> = { light, dark, standard: light };

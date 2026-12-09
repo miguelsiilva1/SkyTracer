@@ -2,20 +2,47 @@
  * Aircraft panel laid out as an ATC flight progress strip (US07): callsign and identification,
  * route (US03), live values in ruled boxes; the photo with its credit (US04) comes first on wide
  * screens and after the strip in the bottom sheet. The values keep updating with every WebSocket message.
+ * The star next to the callsign saves the aircraft or the flight as a favourite (US19).
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Image, Linking, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { altitudeColor } from "../altitude";
+import type { FavouriteKind } from "../favourites";
 import { floating, font, type Palette, radius, size, space } from "../theme";
 import { type MessageKey, useT } from "../i18n";
 import { useTheme } from "../ThemeContext";
-import type { LiveAircraft } from "../types";
+import type { LiveAircraft, Metar } from "../types";
+import { CATEGORY_COLORS, isOutdated, NO_CATEGORY_COLOR, useRouteWeather, windText } from "../weather";
 
 const EMERGENCY = new Set(["7500", "7600", "7700"]);
 
 const num = (n: number | null, digits = 0) => (n === null ? "—" : n.toLocaleString("en-GB", { maximumFractionDigits: digits }));
 
 const ADSBFI = "https://adsb.fi";
+
+/** Current weather at one end of the route: category, wind, temperature and QNH, from its METAR. */
+function RouteMetar({ m, s }: { m?: Metar; s: ReturnType<typeof makeStyles> }) {
+	const { t } = useT();
+	if (!m) return <View style={s.wx} />;
+	const old = isOutdated(m);
+	const temp = m.temp_c === null ? "—" : `${Math.round(m.temp_c)}°C`;
+	return (
+		<View style={s.wx}>
+			<View style={s.wxHead}>
+				<Text style={s.wxStation}>{m.station}</Text>
+				<View style={[s.wxCat, { backgroundColor: m.category ? (CATEGORY_COLORS[m.category] ?? NO_CATEGORY_COLOR) : NO_CATEGORY_COLOR }]}>
+					<Text style={s.wxCatText}>{m.category ?? "—"}</Text>
+				</View>
+			</View>
+			<Text style={s.wxLine}>{windText(m, t("weather.calm"))}</Text>
+			<Text style={s.wxLine}>
+				{temp}
+				{m.qnh_hpa === null ? "" : `  Q${Math.round(m.qnh_hpa)}`}
+			</Text>
+			{old ? <Text style={[s.wxLine, { color: s.wxOld.color }]}>{t("panel.wxOld")}</Text> : null}
+		</View>
+	);
+}
 
 /** Renders a translated text whose `{network}` placeholder becomes the adsb.fi link. */
 function WithNetworkLink({ text, linkStyle }: { text: string; linkStyle: object }) {
@@ -34,21 +61,28 @@ function WithNetworkLink({ text, linkStyle }: { text: string; linkStyle: object 
 interface AircraftPanelProps {
 	aircraft: LiveAircraft;
 	onClose: () => void;
+	isFavourite: (aircraft: LiveAircraft, kind: FavouriteKind) => boolean;
+	onFavourite: (aircraft: LiveAircraft, kind: FavouriteKind) => void; // saves or removes
 	/** In the bottom sheet (narrow screens): the strip comes before the photo, so it shows when half open. */
 	sheet?: boolean;
 	onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
 	scrollable?: boolean;
 }
 
-export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onScroll, scrollable = true }: AircraftPanelProps) {
+export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFavourite, sheet = false, onScroll, scrollable = true }: AircraftPanelProps) {
 	const { c } = useTheme();
 	const { t } = useT();
 	const s = useMemo(() => makeStyles(c), [c]);
+	const routeWx = useRouteWeather(a.origin_icao, a.dest_icao);
 	const emergency = a.squawk && EMERGENCY.has(a.squawk) ? t(`emergency.${a.squawk}` as MessageKey) : undefined;
 	const hasRoute = Boolean(a.origin_iata || a.origin_icao || a.dest_iata || a.dest_icao);
 	const edge = altitudeColor(a.altitude_ft, a.on_ground);
 	const climbing = a.vert_rate_fpm !== null && Math.abs(a.vert_rate_fpm) >= 300;
 	const fromReceiver = a.source === "receiver";
+	const savedAircraft = isFavourite(a, "aircraft");
+	const savedFlight = isFavourite(a, "flight");
+	const [choosing, setChoosing] = useState(false); // the aircraft or flight choice under the header
+	useEffect(() => setChoosing(false), [a.hex]);
 	const x = a.extra;
 	const extras: { label: string; value: string; unit?: string }[] = x
 		? [
@@ -75,24 +109,46 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 		</View>
 	);
 
-	const photo = a.photo_url ? (
+	// a render function, not a component: elements keep their identity across updates
+	const favouriteOption = (kind: FavouriteKind, on: boolean, title: string, value: string, hint: string) => (
+		<Pressable key={kind} onPress={() => onFavourite(a, kind)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={s.option}>
+			<View style={[s.check, on && s.checkOn]}>{on ? <Text style={s.tick}>✓</Text> : null}</View>
+			<View style={{ flex: 1 }}>
+				<Text style={s.optionTitle}>
+					{title} <Text style={s.optionValue}>{value}</Text>
+				</Text>
+				<Text style={s.optionHint}>{hint}</Text>
+			</View>
+		</Pressable>
+	);
+
+	// the aircraft's own photo; otherwise a photo of its type, labelled as such
+	const own = a.photo_url ? { url: a.photo_url, credit: a.photo_credit, link: a.photo_link } : null;
+	const shown = own ?? (a.type_photo ? { url: a.type_photo.url, credit: a.type_photo.credit, link: a.type_photo.link } : null);
+	const host = shown?.link ? (shown.link.match(/^https?:\/\/(?:www\.)?([^/]+)/)?.[1] ?? "") : "";
+	const creditText = !shown
+		? ""
+		: !own
+			? t("panel.typePhoto", { type: a.icao_type ?? a.type_name ?? "" })
+			: shown.credit && host && !host.endsWith(shown.credit)
+				? t("panel.photoBy", { name: shown.credit, site: host })
+				: t("panel.photoFrom", { site: host || (shown.credit ?? "") });
+	const photo = shown ? (
 		<View style={sheet ? s.photoSheet : undefined}>
 			<Image
-				source={{ uri: a.photo_url }}
+				source={{ uri: shown.url }}
 				style={[s.photo, sheet && s.photoRound]}
 				resizeMode="cover"
 				accessibilityLabel={t("panel.photoOf", { aircraft: a.registration ?? a.hex.toUpperCase() })}
 			/>
-			{a.photo_credit ? (
-				<Text
-					style={s.credit}
-					numberOfLines={1}
-					accessibilityRole={a.photo_link ? "link" : undefined}
-					onPress={a.photo_link ? () => Linking.openURL(a.photo_link as string) : undefined}
-				>
-					{t("panel.photoBy", { name: a.photo_credit })}
-				</Text>
-			) : null}
+			<Text
+				style={s.credit}
+				numberOfLines={1}
+				accessibilityRole={shown.link ? "link" : undefined}
+				onPress={shown.link ? () => Linking.openURL(shown.link as string) : undefined}
+			>
+				{creditText}
+			</Text>
 		</View>
 	) : null;
 
@@ -109,15 +165,33 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 				<View style={s.strip}>
 					<View style={[s.edge, { backgroundColor: edge }]} />
 					<View style={{ flex: 1 }}>
-						<View style={[s.header, !sheet && !a.photo_url && s.headerRoom]}>
+						<View style={[s.header, !sheet && !shown && s.headerRoom]}>
 							<View style={{ flex: 1 }}>
-								<Text style={s.callsign}>{a.callsign ?? a.hex.toUpperCase()}</Text>
+								<View style={s.titleRow}>
+									<Text style={s.callsign}>{a.callsign ?? a.hex.toUpperCase()}</Text>
+									<Pressable
+										onPress={() => setChoosing(!choosing)}
+										accessibilityRole="button"
+										accessibilityLabel={t("fav.save")}
+										accessibilityState={{ expanded: choosing, selected: savedAircraft || savedFlight }}
+										style={(state) => [s.star, (state as { hovered?: boolean }).hovered && s.starHover]}
+									>
+										<Text style={[s.starText, (savedAircraft || savedFlight) && s.starOn]}>{savedAircraft || savedFlight ? "★" : "☆"}</Text>
+									</Pressable>
+								</View>
 								<Text style={s.identity}>
 									{[a.registration, a.type_name ?? a.icao_type].filter(Boolean).join("  ") || t("panel.notIdentified")}
 								</Text>
 								{a.airline_name || a.operator ? <Text style={s.operator}>{a.airline_name ?? a.operator}</Text> : null}
 							</View>
 						</View>
+
+						{choosing ? (
+							<View style={s.favourites}>
+								{favouriteOption("aircraft", savedAircraft, t("fav.aircraft"), [a.registration, a.type_name ?? a.icao_type].filter(Boolean).join("  ") || a.hex.toUpperCase(), t("fav.aircraft.hint"))}
+								{a.callsign ? favouriteOption("flight", savedFlight, t("fav.flight"), a.callsign, t("fav.flight.hint")) : null}
+							</View>
+						) : null}
 
 						<View style={[s.source, fromReceiver ? s.sourceReceiver : s.sourceNetwork]}>
 							<View style={[s.mark, fromReceiver ? { backgroundColor: c.text } : s.markOutline]} />
@@ -152,6 +226,12 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 						) : (
 							<Text style={s.noRoute}>{t("panel.routeUnknown")}</Text>
 						)}
+						{routeWx.origin || routeWx.dest ? (
+							<View style={s.wxRow} accessibilityLabel={t("panel.routeWeather")}>
+								<RouteMetar m={routeWx.origin} s={s} />
+								<RouteMetar m={routeWx.dest} s={s} />
+							</View>
+						) : null}
 
 						<View style={s.grid}>
 							<Box i={0} label={t("panel.altitude")} value={a.on_ground ? t("panel.onGround") : num(a.altitude_ft)} unit="ft" tint={edge} />
@@ -187,7 +267,6 @@ export default function AircraftPanel({ aircraft: a, onClose, sheet = false, onS
 								</View>
 							</View>
 						) : null}
-						{!fromReceiver ? <Text style={s.note}>{t("source.noTrack")}</Text> : null}
 					</View>
 				</View>
 				{sheet ? photo : null}
@@ -217,6 +296,19 @@ const makeStyles = (c: Palette) =>
 		edge: { width: 4, marginVertical: space[3], borderRadius: 2 },
 		header: { flexDirection: "row", alignItems: "flex-start", padding: space[3] },
 		headerRoom: { paddingRight: space[6] + space[4] }, // clear of the close button when there is no photo
+		titleRow: { flexDirection: "row", alignItems: "center", gap: space[2] },
+		star: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+		starHover: { backgroundColor: c.surfaceSunk },
+		starText: { fontSize: size.lg, lineHeight: size.lg + 4, color: c.textMuted },
+		starOn: { color: c.blue },
+		favourites: { marginHorizontal: space[3], marginBottom: space[3], padding: space[2], gap: space[1], borderRadius: radius.md, backgroundColor: c.surfaceSunk },
+		option: { flexDirection: "row", alignItems: "flex-start", gap: space[2], padding: space[1] },
+		check: { width: 14, height: 14, marginTop: 2, borderWidth: 1, borderColor: c.textMuted, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
+		checkOn: { backgroundColor: c.text, borderColor: c.text },
+		tick: { fontSize: 10, lineHeight: 12, color: c.surface, fontWeight: "700" },
+		optionTitle: { fontFamily: font.text, fontSize: size.sm, color: c.text },
+		optionValue: { fontFamily: font.code, fontSize: size.sm, fontWeight: "700", color: c.text },
+		optionHint: { fontFamily: font.text, fontSize: size.xs, color: c.textMuted },
 		callsign: { fontFamily: font.code, fontSize: size.xl, fontWeight: "700", color: c.text, letterSpacing: 1 },
 		identity: { fontFamily: font.text, fontSize: size.sm, color: c.text, marginTop: space[1] },
 		operator: { fontFamily: font.text, fontSize: size.sm, color: c.textMuted, marginTop: 2 },
@@ -255,6 +347,14 @@ const makeStyles = (c: Palette) =>
 		leg: { width: 56, height: 40, justifyContent: "center" },
 		legLine: { height: 2, backgroundColor: c.magenta },
 		legDot: { position: "absolute", right: 0, width: 8, height: 8, borderRadius: 4, backgroundColor: c.magenta },
+		wxRow: { flexDirection: "row", gap: space[2], marginHorizontal: space[3], marginTop: -space[2], marginBottom: space[3] },
+		wx: { flex: 1, gap: 2, padding: space[2], borderRadius: radius.md, backgroundColor: c.surfaceSunk },
+		wxHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 2 },
+		wxStation: { fontFamily: font.code, fontSize: size.sm, fontWeight: "700", color: c.text },
+		wxCat: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: radius.sm },
+		wxCatText: { fontFamily: font.text, fontSize: size.xs, fontWeight: "700", color: "#FFFFFF" },
+		wxLine: { fontFamily: font.code, fontSize: size.xs, color: c.textMuted },
+		wxOld: { color: c.warning },
 		noRoute: {
 			fontFamily: font.text,
 			fontSize: size.sm,
