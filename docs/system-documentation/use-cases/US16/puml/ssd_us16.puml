@@ -16,6 +16,16 @@ loop while the view is open
 end
 deactivate S
 
+A -> S : tapAircraft(hex)
+activate S
+S --> A : shows the details of that aircraft over the 3D view
+deactivate S
+
+A -> S : tapEmptyScene()
+activate S
+S --> A : closes the details
+deactivate S
+
 A -> S : close3DView()
 activate S
 S --> A : returns to the map with the aircraft still selected

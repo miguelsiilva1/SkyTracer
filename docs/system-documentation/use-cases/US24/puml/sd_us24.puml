@@ -1,0 +1,43 @@
+@startuml
+autonumber
+actor "User" as U
+participant "LiveMap" as M
+participant "useWeatherGrid" as H
+participant "api.ts" as Api
+participant "Tracker" as T
+participant "WeatherGrid" as G
+participant "Open-Meteo" as OM
+
+U -> M : chooses a layer in the Weather menu
+M -> H : layer, area shown (bbox)
+H -> Api : fetchWeatherGrid(bbox)
+Api -> T : GET /weather/grid?bbox=west,south,east,north
+T -> T : parseBBox() (422 when invalid)
+T -> G : get(bbox, now)
+G -> G : stepFor(bbox): spacing for at most ~8 steps per side
+G -> G : tilesFor(bbox, step): tiles of 4 × 4 points
+
+alt tiles missing or older than 30 minutes, within the hourly budget
+  G -> OM : GET /v1/forecast?latitude=…&longitude=…\n&current=temperature_2m,relative_humidity_2m,\nprecipitation,wind_speed_10m,wind_direction_10m
+  OM --> G : current values of each point
+  G -> G : parseOpenMeteo(): precipitation to mm/h;\nkeep the tiles in memory
+else service failing or budget spent
+  G -> G : keep the tiles in memory (points never read are null)
+end
+
+G --> T : WeatherGridData (rows from south to north)
+T --> Api : JSON
+Api --> H : grid
+H --> M : grid
+
+alt web
+  M -> M : paintField(): colours interpolated in Web Mercator,\nimage source under the aircraft
+  M -> M : WindParticles: particles moved by the\ninterpolated wind on a canvas source
+else Android / iOS
+  M -> M : wxFieldFeatures(), wxArrowFeatures():\ncoloured cells and wind arrows
+end
+M --> U : colour field, wind and colour scale
+
+U -> M : moves or zooms the map
+M -> H : new area (repeats from 2)
+@enduml

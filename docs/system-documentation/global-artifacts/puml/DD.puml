@@ -39,9 +39,13 @@ cloud "Supabase\n(PostgreSQL)" as DB
 cloud "STAER receiver\n(dump1090)" as Rx
 cloud "adsb.fi\n(open data API)" as Net
 cloud "adsbdb · planespotters.net" as Enrich
+cloud "aviationweather.gov\n(METAR)" as Metar
+cloud "Open-Meteo\n(forecast API)" as OpenMeteo
+cloud "Cesium ion ·\nGoogle 3D Tiles" as Ion
 
 Pages --> App : HTTPS (static files)
 App --> Tiles : HTTPS (vector tiles)
+App --> Ion : HTTPS (3D view)
 App --> Funnel : HTTPS / WSS\nskytracer.tail46dc6e.ts.net
 Funnel --> Server : HTTP 127.0.0.1:8080\n(shared network namespace)
 Server --> Tracker
@@ -49,4 +53,6 @@ Tracker --> Rx : GET aircraft.json\nevery 3 s
 Tracker --> Net : GET one 250 NM area\nper iteration
 Tracker --> Enrich : ≤ 1 request / API / iteration
 Tracker --> DB : record_batch every 15 s\nreads: details, tracks
+Tracker --> Metar : GET every 10 min\n+ on demand (cached)
+Tracker --> OpenMeteo : GET missing grid tiles\n(≤ 3000 locations / h)
 @enduml

@@ -17,14 +17,30 @@ V -> C : new Viewer(globe off, widgets off)
 C -> Ion : createGooglePhotorealistic3DTileset()
 Ion --> C : 3D tiles (streamed as the camera moves)
 V -> C : add the flown track as a polyline
+App -> L : setView(area around the aircraft)
+L -> T : view (bbox, keep)
 
 loop every WebSocket message
   T -> L : live aircraft
   L --> App : aircraft[]
   App -> V : aircraft[]
-  V -> V : keep the selected aircraft and up to 40 within 60 km
+  V -> V : keep the selected aircraft and up to 40 within 100 km;\nlabel each with callsign, level, type and distance
   V -> C : addSample(time, position, orientation) per aircraft
   C --> U : models move between samples, 4 s behind real time;\ncamera follows behind the selected aircraft
+end
+
+U -> V : taps the scene
+V -> C : scene.pick(position), or the nearest aircraft\non the screen within 32 px
+V --> App : onPick(hex | null)
+App --> U : AircraftPanel over the view (bottom sheet on phones,\nside card on wide screens), or closed
+
+opt phone, "Gyroscope" switched on
+  U -> V : "Gyroscope"
+  V -> V : DeviceOrientationEvent.requestPermission() (iOS only)
+  loop every orientation reading
+    U -> V : deviceorientation(heading, tilt)
+    V -> C : camera.lookAt(aircraft, heading, pitch, 260 m)
+  end
 end
 
 U -> V : "Close 3D"

@@ -28,7 +28,8 @@ App.tsx                       layout: map, header and aircraft panel
 src/
   useReplay.ts                airspace replay from the stored history, in 10-minute windows (US12)
   useLiveAircraft.ts          live state from WS /ws/live, with automatic reconnection (US06); reports the visible area
-  api.ts                      REST calls (track, US10; stored aircraft, US09)
+  api.ts                      REST calls (track, US10; stored aircraft, US09; weather, US11 and US24)
+  weatherLayer.ts             weather layer settings, colour scales, interpolation and the grid of the area shown (US24)
   storage(.web).ts            settings kept on the device: localStorage (web), SQLite key-value store (native)
   fonts(.web).ts              B612 fonts: Google Fonts (web), expo-font (native)
   alerts.ts                   alert settings, matching and firing once per appearance (US13)
@@ -40,6 +41,8 @@ src/
     LiveMap.web.tsx           maplibre-gl map (browser)
     LiveMap.tsx               MapLibre Native map (Android and iOS, US18)
     mapData.ts                props, GeoJSON, layers and base map tint shared by both maps
+    weatherCanvas.ts          weather layer on the web: colour field image and animated wind particles (US24)
+    WeatherLayer.tsx          weather menu section and the colour scale over the map (US24)
     ReplayTimeField(.web).tsx replay date and time: browser field on the web, system pickers on Android
     AircraftPanel.tsx         aircraft details as a flight progress strip: route, live values, photo (US03, US04, US07)
     AircraftSheet.tsx         bottom sheet holding the aircraft panel on narrow screens: half or fully open, swipe down to close
