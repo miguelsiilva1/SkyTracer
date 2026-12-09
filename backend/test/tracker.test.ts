@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { loadConfig } from "../src/config";
 import { handle, startServer } from "../src/server";
+import { connect } from "node:net";
 import { Tracker } from "../src/tracker";
 import adsbdbAircraft from "./fixtures/adsbdb_aircraft.json";
 import adsbdbCallsign from "./fixtures/adsbdb_callsign.json";
@@ -238,6 +239,22 @@ describe("Tracker", () => {
 		expect(sources(await next())).toEqual(["3c6589", "4d00f1"]);
 		ws.send("not json"); // ignored
 		ws.close();
+		server.close();
+	});
+
+	it("refuses an upgrade to a target the URL parser rejects, and keeps serving", async () => {
+		const server = startServer(t, cfg, 0);
+		await new Promise((resolve) => server.once("listening", resolve));
+		const port = (server.address() as AddressInfo).port;
+		const closed = await new Promise<boolean>((resolve) => {
+			const sock = connect(port, "localhost", () =>
+				sock.write("GET //:80/ HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"),
+			);
+			sock.on("close", () => resolve(true));
+			sock.on("error", () => resolve(true));
+		});
+		expect(closed).toBe(true);
+		expect(server.listening).toBe(true);
 		server.close();
 	});
 

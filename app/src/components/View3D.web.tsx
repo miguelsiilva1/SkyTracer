@@ -17,6 +17,9 @@ import type { LiveAircraft, TrackPoint } from "../types";
 // CesiumJS is loaded from its official release CDN on first use, so it adds nothing to the app bundle
 const CESIUM_VERSION = "1.148";
 const CESIUM_BASE = `https://cesium.com/downloads/cesiumjs/releases/${CESIUM_VERSION}/Build/Cesium`;
+// the browser refuses the files if they differ from this release (subresource integrity)
+const CESIUM_JS_SRI = "sha384-V4Z1bgAL4EiJkSWxPEQELrlT66V2qpcIouGr9spPQWhLZhfGEW+PN7fBvJ+KWKIz";
+const CESIUM_CSS_SRI = "sha384-ghEeMdcWWzRv/BPeUcX835vcKDGrxvROXisl/Btpv3GeekBUXTSPVcFJpI1Tcrgp";
 const MODEL_URL = `${process.env.EXPO_BASE_URL ?? ""}/models/airliner.glb`;
 
 /** The scene runs this far behind real time, so there is always a later sample to move towards. */
@@ -45,9 +48,13 @@ function loadCesium(): Promise<Cesium> {
 		const css = document.createElement("link");
 		css.rel = "stylesheet";
 		css.href = `${CESIUM_BASE}/Widgets/widgets.css`;
+		css.integrity = CESIUM_CSS_SRI;
+		css.crossOrigin = "anonymous";
 		document.head.appendChild(css);
 		const script = document.createElement("script");
 		script.src = `${CESIUM_BASE}/Cesium.js`;
+		script.integrity = CESIUM_JS_SRI;
+		script.crossOrigin = "anonymous";
 		script.onload = () => (window.Cesium ? resolve(window.Cesium) : reject(new Error("CesiumJS did not load")));
 		script.onerror = () => {
 			loading = null;

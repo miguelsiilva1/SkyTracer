@@ -127,7 +127,9 @@ export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFav
 	// the aircraft's own photo; otherwise a photo of its type, labelled as such
 	const own = a.photo_url ? { url: a.photo_url, credit: a.photo_credit, link: a.photo_link } : null;
 	const shown = own ?? (a.type_photo ? { url: a.type_photo.url, credit: a.type_photo.credit, link: a.type_photo.link } : null);
-	const host = shown?.link ? (shown.link.match(/^https?:\/\/(?:www\.)?([^/]+)/)?.[1] ?? "") : "";
+	// only web pages are opened: a link from the data in any other scheme is ignored
+	const link = shown?.link && /^https?:\/\//i.test(shown.link) ? shown.link : null;
+	const host = link ? (link.match(/^https?:\/\/(?:www\.)?([^/]+)/)?.[1] ?? "") : "";
 	const creditText = !shown
 		? ""
 		: !own
@@ -146,8 +148,8 @@ export default function AircraftPanel({ aircraft: a, onClose, isFavourite, onFav
 			<Text
 				style={s.credit}
 				numberOfLines={1}
-				accessibilityRole={shown.link ? "link" : undefined}
-				onPress={shown.link ? () => Linking.openURL(shown.link as string) : undefined}
+				accessibilityRole={link ? "link" : undefined}
+				onPress={link ? () => Linking.openURL(link) : undefined}
 			>
 				{creditText}
 			</Text>

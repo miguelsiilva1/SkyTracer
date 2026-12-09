@@ -4,7 +4,7 @@
  * Every route is answered by the Tracker, which also runs the collection loop.
  */
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { WebSocketServer } from "ws";
+import { type WebSocket, WebSocketServer } from "ws";
 import type { Config } from "./config";
 import type { Tracker } from "./tracker";
 
@@ -17,6 +17,11 @@ function corsHeaders(origin: string | null, cfg: Config): Record<string, string>
 		Vary: "Origin",
 	};
 }
+
+/** Most WebSocket clients served at once; more are refused, so they cannot exhaust the memory. */
+const MAX_WS_CLIENTS = 300;
+/** Clients are pinged this often; one that did not answer the last ping is dropped. */
+const HEARTBEAT_MS = 30_000;
 
 /** Answers one REST request, adding CORS headers for the allowed origins. */
 export async function handle(request: Request, tracker: Tracker, cfg: Config): Promise<Response> {
@@ -58,9 +63,32 @@ export function startServer(tracker: Tracker, cfg: Config, port = cfg.port): Ser
 			res.end();
 		}
 	});
+	const alive = new WeakMap<WebSocket, boolean>();
 	server.on("upgrade", (req, socket, head) => {
-		if (new URL(req.url ?? "/", "http://localhost").pathname !== "/ws/live") return socket.destroy();
-		wss.handleUpgrade(req, socket, head, (ws) => tracker.addClient(ws));
+		let path: string;
+		try {
+			path = new URL(req.url ?? "/", "http://localhost").pathname;
+		} catch {
+			return socket.destroy(); // a target the URL parser rejects
+		}
+		if (path !== "/ws/live" || wss.clients.size >= MAX_WS_CLIENTS) return socket.destroy();
+		wss.handleUpgrade(req, socket, head, (ws) => {
+			alive.set(ws, true);
+			ws.on("pong", () => alive.set(ws, true));
+			tracker.addClient(ws);
+		});
 	});
+	const heartbeat = setInterval(() => {
+		for (const ws of wss.clients) {
+			if (!alive.get(ws)) {
+				ws.terminate();
+				continue;
+			}
+			alive.set(ws, false);
+			ws.ping();
+		}
+	}, HEARTBEAT_MS);
+	heartbeat.unref();
+	server.on("close", () => clearInterval(heartbeat));
 	return server.listen(port);
 }
