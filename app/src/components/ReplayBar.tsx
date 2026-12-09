@@ -320,7 +320,7 @@ const makeStyles = (c: Palette) =>
 		pauseIcon: { flexDirection: "row", gap: 4 },
 		pauseBar: { width: 4, height: 15, borderRadius: 1, backgroundColor: c.surface },
 
-		time: { fontFamily: font.code, fontSize: size.xl, fontWeight: "700", color: c.text, letterSpacing: -1, lineHeight: size.xl + 4 },
+		time: { fontFamily: font.text, fontSize: size.xl, fontWeight: "700", color: c.text, fontVariant: ["tabular-nums"], lineHeight: size.xl + 4 },
 		date: { fontFamily: font.text, fontSize: size.xs, color: c.textMuted },
 		note: { fontFamily: font.text, fontSize: size.xs, color: c.textMuted },
 
