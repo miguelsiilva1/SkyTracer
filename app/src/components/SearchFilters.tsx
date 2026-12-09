@@ -109,7 +109,7 @@ export function Row({ label, children }: { label: string; children: ReactNode })
 	);
 }
 
-/** Altitude, source and the emergency and route filters, with the count and a clear action. */
+/** Altitude, source and the emergency, military and route filters, with the count and a clear action. */
 export function FilterControls({
 	filters,
 	onChange,
@@ -167,6 +167,7 @@ export function FilterControls({
 			<Row label={t("filter.only")}>
 				<View style={s.toggles}>
 					{toggle(filters.emergency, t("filter.emergency"), () => set({ emergency: !filters.emergency }))}
+					{toggle(filters.military, t("filter.military"), () => set({ military: !filters.military }))}
 					{toggle(filters.withRoute, t("filter.withRoute"), () => set({ withRoute: !filters.withRoute }))}
 				</View>
 			</Row>
@@ -192,7 +193,7 @@ export function FilterControls({
 
 /** Number of active filters (not counting the search), shown on the compact filters button. */
 export function activeFilters(filters: Filters, sources: SourceFilter): number {
-	return (filters.altitude !== "all" ? 1 : 0) + (filters.emergency ? 1 : 0) + (filters.withRoute ? 1 : 0) + (sources !== "all" ? 1 : 0);
+	return (filters.altitude !== "all" ? 1 : 0) + (filters.emergency ? 1 : 0) + (filters.military ? 1 : 0) + (filters.withRoute ? 1 : 0) + (sources !== "all" ? 1 : 0);
 }
 
 const makeStyles = (c: Palette) =>

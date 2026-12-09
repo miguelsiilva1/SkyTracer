@@ -1,4 +1,4 @@
-/** Settings kept on the device (theme, language, alerts): the browser's localStorage. */
+/** Settings kept on the device (theme, language, favourites): the browser's localStorage. */
 export function load(key: string): string | null {
 	try {
 		return window.localStorage.getItem(key);
