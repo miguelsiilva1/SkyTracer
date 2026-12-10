@@ -154,6 +154,11 @@ function Screen() {
 				matches={shown}
 				total={base.length}
 				onPick={pick}
+				onPickHex={(hex, lat, lon) => {
+					// an aircraft outside the area shown arrives with the next update: the selected one is always sent
+					select(hex);
+					setFocus({ lon, lat, key: Date.now() });
+				}}
 				compact={!wide}
 				replayAt={replay.at}
 				onReplay={() => replay.start(Date.now() - 60 * 60_000)}

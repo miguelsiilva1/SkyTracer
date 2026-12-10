@@ -187,3 +187,55 @@ export interface WeatherGrid {
 	wind_kt: (number | null)[];
 	wind_dir_deg: (number | null)[]; // where the wind blows from
 }
+
+/** One row of the Porto Airport board (US14). */
+export interface BoardRow {
+	hex: string;
+	callsign: string | null;
+	registration: string | null;
+	icao_type: string | null;
+	type_name: string | null;
+	airline_name: string | null;
+	airline_iata: string | null;
+	airline_icao: string | null;
+	airport_icao: string | null; // origin of an arrival, destination of a departure
+	airport_iata: string | null;
+	airport_name: string | null;
+	status: "approaching" | "landed" | "departed" | "airborne";
+	time: string | null; // estimated arrival, landing or take-off
+	distance_km: number | null;
+	altitude_ft: number | null;
+	lat: number | null;
+	lon: number | null;
+	live: boolean;
+}
+
+export interface AirportBoard {
+	airport: { icao: string; iata: string; name: string; lat: number; lon: number };
+	arrivals: BoardRow[];
+	departures: BoardRow[];
+}
+
+/** Statistics of one day (US15), from the stored positions of the Porto receiver. */
+export interface DayRecord {
+	hex: string;
+	callsign: string | null;
+	ts: string;
+	value: number;
+	registration: string | null;
+	icao_type: string | null;
+	type_name: string | null;
+	airline_name: string | null;
+}
+
+export interface DailyStats {
+	day: string;
+	days: string[]; // days with statistics, today first
+	time_zone: string;
+	positions: number;
+	aircraft: number;
+	flights: number;
+	top_airlines: { icao: string; iata: string | null; name: string | null; flights: number }[];
+	records: { highest?: DayRecord; fastest?: DayRecord };
+	hourly: { hour: number; aircraft: number }[];
+}

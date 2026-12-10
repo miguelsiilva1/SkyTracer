@@ -1,6 +1,6 @@
 /**
  * Application bar across the top of the screen: title and connection state, search, and menus
- * (filters, favourites, coverage, weather, settings) that open under it; replay starts from the bar. On narrow screens
+ * (filters, favourites, traffic, coverage, weather, settings) that open under it; replay starts from the bar. On narrow screens
  * the search goes to a second row and the menus are grouped in a single one.
  */
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -19,6 +19,7 @@ import { FavouriteControls } from "./Favourites";
 import Legend from "./Legend";
 import { activeFilters, FilterControls, Row, SearchBox } from "./SearchFilters";
 import Segmented from "./Segmented";
+import { TrafficControls } from "./Traffic";
 import { WxControls } from "./WeatherLayer";
 
 const utc = (d: Date) => d.toISOString().slice(11, 19);
@@ -32,7 +33,7 @@ const LANGUAGES: { value: Language; label: string }[] = [
 const hovered = (state: object) => (state as { hovered?: boolean }).hovered === true;
 
 export type SourceFilter = "all" | "receiver";
-type Menu = "filters" | "favourites" | "coverage" | "weather" | "settings" | "all";
+type Menu = "filters" | "favourites" | "traffic" | "coverage" | "weather" | "settings" | "all";
 
 interface TopBarProps {
 	receiverCount: number;
@@ -47,6 +48,7 @@ interface TopBarProps {
 	matches: LiveAircraft[];
 	total: number;
 	onPick: (aircraft: LiveAircraft) => void;
+	onPickHex: (hex: string, lat: number, lon: number) => void; // a flight of the airport board
 	compact: boolean;
 	replayAt: number | null; // replay time, or null when live
 	onReplay: () => void;
@@ -116,6 +118,14 @@ export default function TopBar(p: TopBarProps) {
 			onPick={(a) => {
 				setMenu(null);
 				p.onPick(a);
+			}}
+		/>
+	);
+	const traffic = (
+		<TrafficControls
+			onPick={(hex, lat, lon) => {
+				setMenu(null);
+				p.onPickHex(hex, lat, lon);
 			}}
 		/>
 	);
@@ -198,6 +208,7 @@ export default function TopBar(p: TopBarProps) {
 			<>
 				{section("filters", t("section.filters"), filters, true)}
 				{section("favourites", t("section.favourites"), favourites)}
+				{section("traffic", t("section.traffic"), traffic)}
 				{section("coverage", t("section.coverage"), coverage)}
 				{section("weather", t("section.weather"), weather)}
 				{section("legend", t("section.legend"), <Legend showSources={hasNetwork} />)}
@@ -206,6 +217,7 @@ export default function TopBar(p: TopBarProps) {
 		);
 	else if (menu === "filters") dropdown = filters;
 	else if (menu === "favourites") dropdown = favourites;
+	else if (menu === "traffic") dropdown = traffic;
 	else if (menu === "coverage") dropdown = coverage;
 	else if (menu === "weather") dropdown = weather;
 	else if (menu === "settings") dropdown = settings;
@@ -229,6 +241,7 @@ export default function TopBar(p: TopBarProps) {
 						<View style={s.group}>
 							{menuButton("filters", t("section.filters"), nFilters)}
 							{menuButton("favourites", t("section.favourites"), p.favourites.entries.length)}
+							{menuButton("traffic", t("section.traffic"))}
 							{menuButton("coverage", t("section.coverage"), p.coverage.settings.show ? 1 : 0)}
 							{menuButton("weather", t("section.weather"), p.wx.settings.layer !== "off" ? 1 : 0)}
 						</View>
