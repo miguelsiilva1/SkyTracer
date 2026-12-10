@@ -85,6 +85,8 @@ The free ADS-B APIs tested (adsb.fi, OpenSky, adsb.lol, airplanes.live) reject r
 | `GET /weather` · `GET /weather?ids=LPPR,EGLL` | Latest decoded METAR of the airports of the region, or of 1 to 4 airports given by ICAO code (US11) |
 | `GET /weather/grid?bbox=west,south,east,north` | Current temperature, relative humidity, precipitation rate and wind on a regular grid over the area, with a spacing that suits its size (US24) |
 | `GET /coverage?band=0..4` | Receiver coverage: range and reduced sectors per bearing, and the grid cells heard, for all altitudes or one band (US17) |
+| `GET /airport` | Porto Airport board (US14): live aircraft approaching LPPR with an estimated arrival time, landings and take-offs seen in the last 3 hours, and live aircraft that departed from LPPR |
+| `GET /stats?day=YYYY-MM-DD` | Statistics of one of the last 7 days in the Lisbon time zone, today by default (US15): aircraft and flights received, top 10 airlines, highest and fastest aircraft, aircraft per hour, and the days available |
 | `WS /ws/live` | Sends the current state on connection and then every ~3 s, in the format `{"ts": ..., "aircraft": [...]}`, identical to `/aircraft/live`. A client may send `{"bbox": [west, south, east, north], "keep": [hex], "military": bool, "watch": [id]}`: it then receives every receiver aircraft, but only the adsb.fi aircraft inside that area, plus those its alerts need anywhere (kept, emergency squawks, military if asked, and those whose ICAO address, registration, type or callsign is watched). Each aircraft has `military` (adsb.fi database flag) |
 
 ### 4.2 Retention policy

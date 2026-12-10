@@ -1,0 +1,31 @@
+@startuml
+autonumber
+actor "User" as U
+participant "TopBar /\nTrafficControls" as Bar
+participant "api.ts" as Api
+participant "Tracker\nhandle()" as T
+participant "Supabase\ndaily_stats()" as DB
+
+U -> Bar : Traffic › Statistics, chooses a day
+Bar -> Api : fetchStats(day)
+Api -> T : GET /stats?day=YYYY-MM-DD
+activate T
+T -> T : day among the last 7 (Lisbon)?
+alt invalid day
+  T --> Api : 422
+else
+  alt not cached (today: 5 min, past days: 1 h)
+    T -> DB : rpc daily_stats(day, 'Europe/Lisbon')
+    activate DB
+    DB -> DB : positions of the day
+    DB -> DB : flights = distinct aircraft and callsign;\nairline from the route or the callsign prefix
+    DB -> DB : top 10 airlines, highest and fastest\n(≤ 60,000 ft, ≤ 700 kt), aircraft per hour
+    DB --> T : JSON
+    deactivate DB
+  end
+  T --> Api : statistics and the days available
+end
+deactivate T
+Api --> Bar : statistics
+Bar --> U : aircraft and flights, records,\nper-hour chart, top airlines
+@enduml

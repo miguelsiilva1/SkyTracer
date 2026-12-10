@@ -1,5 +1,5 @@
 import { API_URL } from "./config";
-import type { Coverage, KnownAircraft, Metar, ReplayWindow, TrackPoint, WeatherGrid } from "./types";
+import type { AirportBoard, Coverage, DailyStats, KnownAircraft, Metar, ReplayWindow, TrackPoint, WeatherGrid } from "./types";
 
 export async function fetchTrack(hex: string, minutes: number, signal?: AbortSignal): Promise<TrackPoint[]> {
 	const resp = await fetch(`${API_URL}/aircraft/${hex}/track?minutes=${minutes}`, { signal });
@@ -50,5 +50,19 @@ export async function fetchWeather(signal?: AbortSignal, ids?: string[]): Promis
 export async function fetchWeatherGrid(bbox: [number, number, number, number], signal?: AbortSignal): Promise<WeatherGrid> {
 	const resp = await fetch(`${API_URL}/weather/grid?bbox=${bbox.map((v) => v.toFixed(3)).join(",")}`, { signal });
 	if (!resp.ok) throw new Error(`weather grid: HTTP ${resp.status}`);
+	return resp.json();
+}
+
+/** Arrivals and departures of Porto Airport, from the live state (US14). */
+export async function fetchAirport(signal?: AbortSignal): Promise<AirportBoard> {
+	const resp = await fetch(`${API_URL}/airport`, { signal });
+	if (!resp.ok) throw new Error(`airport: HTTP ${resp.status}`);
+	return resp.json();
+}
+
+/** Statistics of one of the last days, or of today when `day` is null (US15). */
+export async function fetchStats(day: string | null, signal?: AbortSignal): Promise<DailyStats> {
+	const resp = await fetch(`${API_URL}/stats${day ? `?day=${day}` : ""}`, { signal });
+	if (!resp.ok) throw new Error(`stats: HTTP ${resp.status}`);
 	return resp.json();
 }

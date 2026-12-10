@@ -1,0 +1,43 @@
+@startuml
+autonumber
+actor "User" as U
+participant "TopBar /\nTrafficControls" as Bar
+participant "api.ts" as Api
+participant "Tracker" as T
+participant "AirportBoard\n(airport.ts)" as B
+
+== Every loop iteration (3 s) ==
+T -> T : liveAircraft() (receiver and adsb.fi, with routes)
+T -> B : observe(live, now)
+activate B
+B -> B : per aircraft: compare with its previous state
+alt left the ground, or first seen within 10 km, ≤ 3,000 ft and climbing
+  B -> B : record take-off (time of its first position)
+end
+alt reached the ground, or lost within 10 km, ≤ 1,500 ft and not climbing
+  B -> B : record landing (time of its last position)
+end
+alt received again in the air within 20 min of its landing
+  B -> B : remove the landing (gap in the signal)
+end
+B -> B : forget events older than 3 h
+deactivate B
+
+== User opens the Traffic menu ==
+U -> Bar : Traffic › Arrivals or Departures
+loop every 15 s while open
+  Bar -> Api : fetchAirport()
+  Api -> T : GET /airport
+  T -> B : board(live, now)
+  activate B
+  B -> B : arrivals: route to LPPR, ordered by distance / ground speed;\nthen landings, latest first
+  B -> B : departures: take-offs, latest first;\nthen live aircraft with a route from LPPR
+  B --> T : {airport, arrivals, departures}
+  deactivate B
+  T --> Api : JSON
+  Api --> Bar : board
+end
+Bar --> U : time, callsign, airport, airline, status, distance
+U -> Bar : selects a flight still received
+Bar --> U : map centred on it and its panel opened (US07)
+@enduml

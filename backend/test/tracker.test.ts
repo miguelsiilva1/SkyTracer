@@ -77,6 +77,7 @@ beforeEach(() => {
 			const name = url.pathname.replace("/rest/v1/", "");
 			if (name.startsWith("rpc/")) {
 				rpcs.push({ fn: name.slice(4), body: JSON.parse(String(init?.body)) });
+				if (name === "rpc/daily_stats") return Response.json({ day: JSON.parse(String(init?.body)).p_day, aircraft: 50, top_airlines: [] });
 				return new Response(null, { status: 204 });
 			}
 			selects.push(url);
@@ -162,6 +163,27 @@ describe("Tracker", () => {
 		expect((await get("/coverage?band=4")).status).toBe(200);
 		expect(selects.filter((u) => u.pathname.endsWith("/coverage_cell"))).toHaveLength(1);
 		expect((await get("/coverage?band=7")).status).toBe(422);
+	});
+
+	it("serves the statistics of one of the last 7 days, computed by the database and cached", async () => {
+		const body: any = await (await get("/stats")).json();
+		expect(body.days).toHaveLength(7);
+		expect(body.day).toBe(body.days[0]);
+		expect(body.aircraft).toBe(50);
+		const past = body.days[6];
+		expect((await (await get(`/stats?day=${past}`)).json() as any).day).toBe(past);
+		await get(`/stats?day=${past}`);
+		expect(rpcs.filter((r) => r.fn === "daily_stats")).toHaveLength(2);
+		expect(rpcs.find((r) => r.fn === "daily_stats")!.body.p_tz).toBe("Europe/Lisbon");
+		expect((await get("/stats?day=2020-01-01")).status).toBe(422);
+		expect((await get("/stats?day=today")).status).toBe(422);
+	});
+
+	it("serves the airport board from the live state", async () => {
+		await tick();
+		const body: any = await (await get("/airport")).json();
+		expect(body.airport.icao).toBe("LPPR");
+		expect(Array.isArray(body.arrivals) && Array.isArray(body.departures)).toBe(true);
 	});
 
 	it("serves a replay window with identification and routes", async () => {
