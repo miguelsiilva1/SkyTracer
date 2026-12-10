@@ -28,8 +28,8 @@ Status: ✅ done · 🟡 partial (see the story) · ⏳ planned · 🔮 future, 
 | [US11](US11/README.md) | METAR | 2 | ✅ | ✓ | ✓ |
 | [US12](US12/README.md) | Replay | 1 | ✅ | ✓ | ✓ |
 | [US13](US13/README.md) | Alerts | 1 | ✅ | ✓ | ✓ |
-| [US14](US14/README.md) | LPPR arrivals and departures | 4 | ⏳ | ✓ | — |
-| [US15](US15/README.md) | Daily statistics | 4 | ⏳ | ✓ | — |
+| [US14](US14/README.md) | LPPR arrivals and departures | 2 | ✅ | ✓ | ✓ |
+| [US15](US15/README.md) | Daily statistics | 2 | ✅ | ✓ | ✓ |
 | [US16](US16/README.md) | 3D view | 2 | ✅ | ✓ | ✓ |
 | [US17](US17/README.md) | Coverage map | 2 | ✅ | ✓ | ✓ |
 | [US18](US18/README.md) | Cross-platform | 2 | 🟡 | ✓ | ✓ |
