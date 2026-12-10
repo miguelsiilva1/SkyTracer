@@ -17,6 +17,7 @@ import {
 	coverageFeatures,
 	coverageLayers,
 	EMPTY,
+	isHiddenBaseLayer,
 	type LiveMapProps,
 	overlayLayers,
 	routeFeatures,
@@ -58,10 +59,12 @@ function useBaseMap(name: ThemeName, c: Palette): Style | null {
 		const tints = new globalThis.Map(baseMapTint(raw.layers, c).map((t) => [t.id, t]));
 		return {
 			...raw,
-			layers: raw.layers.map((l) => {
-				const t = tints.get(l.id);
-				return t ? { ...l, paint: { ...l.paint, [t.property]: t.value } } : l;
-			}),
+			layers: raw.layers
+				.filter((l) => !isHiddenBaseLayer(l))
+				.map((l) => {
+					const t = tints.get(l.id);
+					return t ? { ...l, paint: { ...l.paint, [t.property]: t.value } } : l;
+				}),
 		};
 	}, [raw, name, c]);
 }

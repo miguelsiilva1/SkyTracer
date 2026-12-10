@@ -28,6 +28,7 @@ import {
 	coverageFeatures,
 	coverageLayers,
 	EMPTY,
+	isHiddenBaseLayer,
 	type LiveMapProps,
 	overlayLayers,
 	routeFeatures,
@@ -105,7 +106,9 @@ function windIcon(): ImageData {
 
 /** Tints the base map's land and water with the theme, so map and panels read as one surface. */
 function tintBaseMap(m: MapLibre, c: Palette) {
-	for (const t of baseMapTint(m.getStyle().layers, c)) m.setPaintProperty(t.id, t.property, t.value);
+	const layers = m.getStyle().layers;
+	for (const l of layers) if (isHiddenBaseLayer(l)) m.removeLayer(l.id);
+	for (const t of baseMapTint(layers, c)) if (m.getLayer(t.id)) m.setPaintProperty(t.id, t.property, t.value);
 }
 
 /** Colour field and wind particles of the weather layer, between the coverage and the airport stations. */
