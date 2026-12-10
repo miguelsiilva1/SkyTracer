@@ -13,6 +13,7 @@
  * short trail in memory, so they also have a track.
  */
 import type { WebSocket } from "ws";
+import { AirportBoard } from "./airport";
 import { Collector, type LiveAircraft } from "./collector";
 import type { Config } from "./config";
 import { analyseCoverage, type CoverageCell } from "./coverage";
@@ -37,6 +38,10 @@ const VIEW_REPLY_INTERVAL_MS = 1000;
 const METAR_INTERVAL_MS = 10 * 60_000; // airports issue a METAR every 30 min
 const METAR_RETRY_MS = 2 * 60_000;
 const COVERAGE_TTL_MS = 10 * 60_000; // the grid grows slowly: it is read again at most every 10 min
+const STATS_TZ = "Europe/Lisbon";
+const STATS_DAYS = 7; // positions are kept for 7 days
+const STATS_TODAY_TTL_MS = 5 * 60_000;
+const STATS_PAST_TTL_MS = 60 * 60_000;
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
@@ -60,6 +65,8 @@ export class Tracker {
 	private readonly weatherGrid: WeatherGrid;
 	private readonly trails = new Trails();
 	private coverageGrid: { at: number; rows: Promise<CoverageCell[]> } | null = null;
+	private readonly airport = new AirportBoard();
+	private readonly stats = new Map<string, { at: number; value: Promise<unknown> }>();
 
 	constructor(private readonly cfg: Config) {
 		this.db = new Supabase(this.cfg.supabaseUrl, this.cfg.supabaseKey);
@@ -146,8 +153,10 @@ export class Tracker {
 			await this.flush();
 		}
 
+		const all = this.liveAircraft(LIVE_MAX_AGE_S, now);
+		this.airport.observe(all, now);
+
 		if (this.clients.size) {
-			const all = this.liveAircraft(LIVE_MAX_AGE_S, now);
 			const full = JSON.stringify({ ts: iso(now), aircraft: all });
 			for (const [ws, view] of this.clients) {
 				if (ws.bufferedAmount > WS_MAX_BUFFERED_BYTES) ws.terminate();
@@ -432,6 +441,21 @@ export class Tracker {
 		return this.coverageGrid.rows;
 	}
 
+	/** Statistics of one day (US15), computed by the database and kept for a while: longer for past days. */
+	private dailyStats(day: string, today: string, now: number): Promise<unknown> {
+		const cached = this.stats.get(day);
+		const ttl = day === today ? STATS_TODAY_TTL_MS : STATS_PAST_TTL_MS;
+		if (cached && now - cached.at < ttl) return cached.value;
+		for (const [d, c] of this.stats) if (now - c.at >= STATS_PAST_TTL_MS) this.stats.delete(d);
+		const value = this.db.rpc("daily_stats", { p_day: day, p_tz: STATS_TZ });
+		this.stats.set(day, { at: now, value });
+		// a failed read is retried on the next request
+		value.catch(() => {
+			if (this.stats.get(day)?.value === value) this.stats.delete(day);
+		});
+		return value;
+	}
+
 	/** Answers the REST routes (the WebSocket route is handled by the server). */
 	async handle(request: Request): Promise<Response> {
 		const url = new URL(request.url);
@@ -476,6 +500,15 @@ export class Tracker {
 			const bbox = parseBBox(url.searchParams.get("bbox"));
 			if (!bbox) return invalid("bbox must be west,south,east,north in degrees");
 			return Response.json(await this.weatherGrid.get(bbox, now));
+		}
+
+		if (path === "/airport") return Response.json(this.airport.board(this.liveAircraft(LIVE_MAX_AGE_S, now), now));
+
+		if (path === "/stats") {
+			const days = lastDays(now, STATS_DAYS);
+			const day = url.searchParams.get("day") ?? days[0]!;
+			if (!days.includes(day)) return invalid(`day must be one of the last ${STATS_DAYS} days (YYYY-MM-DD, ${STATS_TZ})`);
+			return Response.json({ ...((await this.dailyStats(day, days[0]!, now)) as object), days });
 		}
 
 		if (path === "/coverage") {
@@ -602,6 +635,14 @@ function fromNetwork(s: AircraftState): LiveAircraft {
 		rssiDbfs: null, // signal strength refers to the course receiver only
 		mlat: s.mlat,
 	};
+}
+
+/** The last `n` days in the statistics' time zone, today first, as YYYY-MM-DD. */
+export function lastDays(now: number, n: number): string[] {
+	const today = new Intl.DateTimeFormat("en-CA", { timeZone: STATS_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+	const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+	// calendar arithmetic in UTC, so a daylight saving change never skips or repeats a day
+	return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1, d - i)).toISOString().slice(0, 10));
 }
 
 function intParam(url: URL, name: string, fallback: number, min: number, max: number): number | null {
