@@ -301,6 +301,18 @@ export function baseMapTint(layers: { id: string; type: string }[], c: Palette):
 }
 
 /**
+ * Base map layers left out when the map is tinted: once tinted they draw the same colour as what lies
+ * under them (road casings, land cover on the land colour), or they are detail a flight map does not
+ * need (tunnels, buildings, points of interest). Each layer costs a draw per tile on every frame, so
+ * leaving them out keeps panning and zooming smooth.
+ */
+export function isHiddenBaseLayer(l: { id: string; type: string }): boolean {
+	if (l.id.endsWith(":outline") && /^(street|bridge|tunnel|way|transport)/.test(l.id)) return true;
+	if (l.type === "fill" && /^(land-|landcover-land-)/.test(l.id) && l.id !== "land-glacier") return true;
+	return /^(tunnel|building|poi|site|aerialway)/.test(l.id);
+}
+
+/**
  * Layers drawn over the base map from the "route", "track" and "aircraft" sources, on the web and on
  * native: the dashed line to the destination, the flown track (with a casing that keeps it legible on
  * any base map), highlight rings for emergencies and military aircraft, the selection ring, the
