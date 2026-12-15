@@ -61,7 +61,7 @@ function Screen() {
 	const [coverageSettings, setCoverageSettings] = useState<CoverageSettings>({ show: false, band: null });
 	const coverage = useCoverage(coverageSettings);
 	const weather = useWeather();
-	const [wxSettings, setWxSettings] = useState<WxSettings>({ layer: "off", particles: true });
+	const [wxSettings, setWxSettings] = useState<WxSettings>({ layer: "off", particles: false });
 	const wx = useWeatherGrid(wxSettings.layer, bbox);
 	const [station, setStation] = useState<string | null>(null);
 	const metar = weather.find((m) => m.station === station);
