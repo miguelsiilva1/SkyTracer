@@ -6,6 +6,12 @@ The system collects the Mode S / ADS-B messages decoded by the **dump1090** rece
 
 **Web app:** https://miguelsiilva1.github.io/SkyTracer/ · **API:** https://skytracer.tail46dc6e.ts.net (for example [`/health`](https://skytracer.tail46dc6e.ts.net/health))
 
+| Download | |
+|---|---|
+| Web application | https://miguelsiilva1.github.io/SkyTracer/ (also used on iPhone) |
+| Android | [`SkyTracer.apk`](https://github.com/miguelsiilva1/SkyTracer/releases/latest/download/SkyTracer.apk) from the [latest release](https://github.com/miguelsiilva1/SkyTracer/releases/latest) |
+| Final report | [report/main.pdf](report/main.pdf) |
+
 ## Contents
 
 1. [Architecture](#1-architecture)
