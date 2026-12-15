@@ -11,7 +11,6 @@ import View3D from "./src/components/View3D";
 import Legend from "./src/components/Legend";
 import LiveMap, { type MapFocus } from "./src/components/LiveMap";
 import { AlertToasts, useDescribeAlert } from "./src/components/Favourites";
-import ReplayBar from "./src/components/ReplayBar";
 import TopBar, { type SourceFilter } from "./src/components/TopBar";
 import { CESIUM_ION_TOKEN, TRACK_MINUTES, TRACK_REFRESH_MS } from "./src/config";
 import { useAppFonts } from "./src/fonts";
@@ -25,7 +24,6 @@ import WeatherCard from "./src/components/WeatherCard";
 import { useWeather } from "./src/weather";
 import { useWeatherGrid, type WxSettings } from "./src/weatherLayer";
 import { WxScale } from "./src/components/WeatherLayer";
-import { useReplay } from "./src/useReplay";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap";
 const WIDE = 768;
@@ -69,22 +67,17 @@ function Screen() {
 	const metar = weather.find((m) => m.station === station);
 	const { width } = useWindowDimensions();
 	const wide = width >= WIDE;
-	const replay = useReplay();
-	// favourites (US19) and their alerts (US13) follow the live airspace only, not the replay
-	const favourites = useFavourites(aircraft, !replay.active, useDescribeAlert());
+	const favourites = useFavourites(aircraft, useDescribeAlert());
 
-	// during a replay (US12) the map shows the stored airspace instead of the live one
-	const base = replay.active ? replay.aircraft : aircraft;
 	const shown = useMemo(
-		() => applyFilters(sources === "all" ? base : base.filter((a) => a.source === "receiver"), filters),
-		[base, sources, filters],
+		() => applyFilters(sources === "all" ? aircraft : aircraft.filter((a) => a.source === "receiver"), filters),
+		[aircraft, sources, filters],
 	);
 	const current = shown.find((a) => a.hex === selected);
-	const open3d = CESIUM_ION_TOKEN && !replay.active ? (hex: string) => setView3d(hex) : undefined;
-	const receiverCount = base.filter((a) => a.source === "receiver").length;
-	const live = Boolean(current) && !replay.active;
-	const shownTrack = replay.active && selected ? replay.trackOf(selected) : track;
-	const in3d = Boolean(view3d) && !replay.active;
+	const open3d = CESIUM_ION_TOKEN ? (hex: string) => setView3d(hex) : undefined;
+	const receiverCount = aircraft.filter((a) => a.source === "receiver").length;
+	const live = Boolean(current);
+	const in3d = Boolean(view3d);
 	const info = in3d ? aircraft.find((a) => a.hex === info3d) : undefined;
 	// the map is hidden under the 3D view, so it keeps its last airspace instead of redrawing every update
 	const mapAircraft = useRef(shown);
@@ -143,7 +136,7 @@ function Screen() {
 			<StatusBar style={name === "dark" ? "light" : "dark"} />
 			<TopBar
 				receiverCount={receiverCount}
-				networkCount={base.length - receiverCount}
+				networkCount={aircraft.length - receiverCount}
 				updatedAt={updatedAt}
 				status={status}
 				receiverDown={receiverDown}
@@ -152,7 +145,7 @@ function Screen() {
 				filters={filters}
 				onFilters={setFilters}
 				matches={shown}
-				total={base.length}
+				total={aircraft.length}
 				onPick={pick}
 				onPickHex={(hex, lat, lon) => {
 					// an aircraft outside the area shown arrives with the next update: the selected one is always sent
@@ -160,8 +153,6 @@ function Screen() {
 					setFocus({ lon, lat, key: Date.now() });
 				}}
 				compact={!wide}
-				replayAt={replay.at}
-				onReplay={() => replay.start(Date.now() - 60 * 60_000)}
 				favourites={favourites}
 				coverage={{ settings: coverageSettings, ...coverage }}
 				onCoverage={setCoverageSettings}
@@ -173,7 +164,7 @@ function Screen() {
 					<LiveMap
 						aircraft={mapAircraft.current}
 						selectedHex={selected}
-						track={shownTrack}
+						track={track}
 						coverage={coverage.data}
 						weather={weather}
 						wx={{ grid: wx.grid, settings: wxSettings }}
@@ -182,8 +173,8 @@ function Screen() {
 						onViewport={setBbox}
 						onSelect={select}
 					/>
-					{wxSettings.layer !== "off" && wx.grid && !replay.active ? <WxScale quantity={wxSettings.layer} floating /> : null}
-					{wide && !current && !metar ? <Legend showSources={base.length > receiverCount} floating /> : null}
+					{wxSettings.layer !== "off" && wx.grid ? <WxScale quantity={wxSettings.layer} floating /> : null}
+					{wide && !current && !metar ? <Legend showSources={aircraft.length > receiverCount} floating /> : null}
 					{current && wide ? (
 						<View style={styles.side}>
 							<AircraftPanel
@@ -200,35 +191,18 @@ function Screen() {
 							<WeatherCard metar={metar} onClose={() => setStation(null)} />
 						</View>
 					) : null}
-					{!replay.active ? (
-						<AlertToasts
-							alerts={favourites.alerts}
-							compact={!wide}
-							onDismiss={favourites.dismiss}
-							onPick={(hex) => {
-								const a = aircraft.find((x) => x.hex === hex);
-								if (a) pick(a);
-							}}
-						/>
-					) : null}
-					{replay.active && replay.at !== null ? (
-						<ReplayBar
-							at={replay.at}
-							playing={replay.playing}
-							speed={replay.speed}
-							loading={replay.loading}
-							error={replay.error}
-							empty={!replay.loading && !replay.error && replay.aircraft.length === 0}
-							onSeek={replay.start}
-							onPlay={replay.setPlaying}
-							onSpeed={replay.setSpeed}
-							onLive={replay.stop}
-							wide={wide}
-						/>
-					) : null}
+					<AlertToasts
+						alerts={favourites.alerts}
+						compact={!wide}
+						onDismiss={favourites.dismiss}
+						onPick={(hex) => {
+							const a = aircraft.find((x) => x.hex === hex);
+							if (a) pick(a);
+						}}
+					/>
 				</View>
 
-				{view3d && !replay.active ? (
+				{view3d ? (
 					<View3D hex={view3d} aircraft={aircraft} track={selected === view3d ? track : []} onClose={closeView3d} onPick={setInfo3d} compact={!wide} />
 				) : null}
 				{info && wide ? (

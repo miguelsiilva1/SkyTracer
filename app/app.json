@@ -39,8 +39,7 @@
     "plugins": [
       "@maplibre/maplibre-react-native",
       "expo-font",
-      "expo-sqlite",
-      "@react-native-community/datetimepicker"
+      "expo-sqlite"
     ],
     "extra": {
       "eas": {

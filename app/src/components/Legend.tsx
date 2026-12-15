@@ -71,7 +71,7 @@ export default function Legend({ showSources, floating = false }: { showSources:
 	);
 }
 
-/** Width of the floating legend, so the replay bar can start after it. */
+/** Width of the floating legend. */
 export const LEGEND_WIDTH = 240;
 
 const makeStyles = (c: Palette) =>

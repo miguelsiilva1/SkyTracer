@@ -3,7 +3,7 @@
  *
  * Used only to show, live, aircraft beyond the reach of the course receiver and the flight
  * parameters it does not decode (GPS altitude, airspeeds, Mach, wind, temperature). Nothing from
- * this source is stored: history, replay and coverage use the course receiver only. Terms: personal,
+ * this source is stored: history and coverage use the course receiver only. Terms: personal,
  * non-commercial use, at most one request per second, and adsb.fi must be credited with a link
  * (https://adsb.fi).
  */
