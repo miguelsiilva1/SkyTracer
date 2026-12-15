@@ -1,6 +1,6 @@
 # US11 — View meteorological information (METAR)
 
-**Epic:** E2 · **Priority:** C · **SP:** 2 · **Status:** ✅ delivered in Sprint 2
+**Epic:** E2 · **Priority:** C · **SP:** 2 · **Status:** ✅
 
 ## User Story
 

@@ -1,6 +1,6 @@
 # US21 — Interface in English and Portuguese
 
-**Epic:** E5 · **Priority:** S · **SP:** 2 · **Status:** ✅ brought forward to the end of Sprint 1
+**Epic:** E5 · **Priority:** S · **SP:** 2 · **Status:** ✅
 
 ## User Story
 

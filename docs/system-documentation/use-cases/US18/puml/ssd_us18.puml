@@ -3,7 +3,7 @@ autonumber
 actor "User" as A
 participant "System" as S
 
-A -> S : openApp(platform: web | Android | iOS)
+A -> S : openApp(platform: web | Android)
 activate S
 S --> A : map with the saved theme and language
 deactivate S
@@ -12,6 +12,6 @@ loop every live update
 end
 A -> S : selectAircraft(hex)
 S --> A : aircraft panel (side panel or bottom sheet)
-A -> S : configure filters, alerts or replay
+A -> S : configure filters or alerts
 S --> A : same behaviour on every platform
 @enduml

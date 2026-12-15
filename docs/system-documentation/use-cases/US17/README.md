@@ -1,6 +1,6 @@
 # US17 — Receiver coverage map
 
-**Epic:** E4 · **Priority:** M · **SP:** 5 · **Status:** ✅ data collection since Sprint 1; analysis and map in Sprint 2
+**Epic:** E4 · **Priority:** M · **SP:** 5 · **Status:** ✅
 
 ## User Story
 

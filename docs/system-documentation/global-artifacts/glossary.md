@@ -27,7 +27,6 @@
 | Relative humidity | Water vapour in the air as a percentage of the maximum it can hold at that temperature. |
 | Receiver snapshot | Summary of one `aircraft.json` read: total messages, total aircraft and aircraft with a position. |
 | Registration | Administrative identifier of an aircraft (e.g. `CS-TUA`). |
-| Replay | Reproduction of the airspace at a past instant from the stored positions (US12). |
 | Retention | Period during which historical data is kept (7 days). |
 | RSSI (Received Signal Strength Indicator) | Strength of the received signal, in dBFS (values closer to 0 indicate a stronger signal). |
 | Squawk | 4-digit octal transponder code assigned by air traffic control. `7500` unlawful interference, `7600` radio failure, `7700` emergency. |

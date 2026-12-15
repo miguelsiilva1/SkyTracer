@@ -18,7 +18,7 @@ loop every iteration (~3 s)
   T -> T : inView(): receiver aircraft, network aircraft in bbox,\nand anywhere: kept, emergency squawk, military, watched
   T --> WS : {ts, aircraft[]}
   WS -> App : aircraft[]
-  App -> H : aircraft (live only, not during replay)
+  App -> H : live aircraft
   H -> H : reasons = alertReasons(a, settings)
   alt matches and not already alerted
     H -> H : alerts.unshift(alert); active.add(hex)

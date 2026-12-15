@@ -1,6 +1,6 @@
 /**
  * Application bar across the top of the screen: title and connection state, search, and menus
- * (filters, favourites, traffic, coverage, weather, settings) that open under it; replay starts from the bar. On narrow screens
+ * (filters, favourites, traffic, coverage, weather, settings) that open under it. On narrow screens
  * the search goes to a second row and the menus are grouped in a single one.
  */
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -50,8 +50,6 @@ interface TopBarProps {
 	onPick: (aircraft: LiveAircraft) => void;
 	onPickHex: (hex: string, lat: number, lon: number) => void; // a flight of the airport board
 	compact: boolean;
-	replayAt: number | null; // replay time, or null when live
-	onReplay: () => void;
 	favourites: Favourites;
 	coverage: { settings: CoverageSettings; data: Coverage | null; loading: boolean; error: boolean };
 	onCoverage: (s: CoverageSettings) => void;
@@ -65,9 +63,8 @@ export default function TopBar(p: TopBarProps) {
 	const s = useMemo(() => makeStyles(c), [c]);
 	const [menu, setMenu] = useState<Menu | null>(null);
 	const bar = useRef<ComponentRef<typeof View>>(null);
-	// the notice only applies to the live airspace: a replay shows stored receiver data
-	const receiverDown = p.receiverDown && p.status === "live" && p.replayAt === null;
-	const dot = p.status === "live" && p.replayAt === null && !receiverDown ? c.blue : c.warning;
+	const receiverDown = p.receiverDown && p.status === "live";
+	const dot = p.status === "live" && !receiverDown ? c.blue : c.warning;
 	const hasNetwork = p.networkCount > 0;
 	const nFilters = activeFilters(p.filters, p.sources);
 
@@ -86,10 +83,7 @@ export default function TopBar(p: TopBarProps) {
 	}, [menu]);
 
 	let text: string;
-	if (p.replayAt !== null) {
-		const iso = new Date(p.replayAt).toISOString();
-		text = t("replay.status", { time: `${iso.slice(0, 10)} ${iso.slice(11, 16)}` });
-	} else if (p.status === "connecting") text = t("status.connecting");
+	if (p.status === "connecting") text = t("status.connecting");
 	else if (p.status === "reconnecting") text = t("status.reconnecting");
 	else if (p.compact) {
 		const total = p.receiverCount + p.networkCount;
@@ -173,21 +167,6 @@ export default function TopBar(p: TopBarProps) {
 		);
 	};
 
-	const replayButton =
-		p.replayAt === null ? (
-			<Pressable
-				onPress={() => {
-					setMenu(null);
-					p.onReplay();
-				}}
-				accessibilityRole="button"
-				accessibilityLabel={t("replay.open")}
-				style={(state) => [s.button, hovered(state) && s.buttonHover]}
-			>
-				<Text style={s.buttonText}>{t("replay.tag")}</Text>
-			</Pressable>
-		) : null;
-
 	const brand = (
 		<View style={s.brand}>
 			<Text style={s.title}>SkyTracer</Text>
@@ -228,7 +207,6 @@ export default function TopBar(p: TopBarProps) {
 				<View style={s.barCompact}>
 					<View style={s.rowCompact}>
 						{brand}
-						{replayButton}
 						{menuButton("all", t("menu.open"), nFilters)}
 					</View>
 					{search}
@@ -245,7 +223,6 @@ export default function TopBar(p: TopBarProps) {
 							{menuButton("coverage", t("section.coverage"), p.coverage.settings.show ? 1 : 0)}
 							{menuButton("weather", t("section.weather"), p.wx.settings.layer !== "off" ? 1 : 0)}
 						</View>
-						{replayButton}
 						{menuButton("settings", t("section.settings"))}
 					</View>
 				</View>

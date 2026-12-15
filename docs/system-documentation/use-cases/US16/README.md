@@ -1,6 +1,6 @@
 # US16 — 3D view
 
-**Epic:** E3 · **Priority:** C · **SP:** 8 · **Status:** ✅ delivered in Sprint 2 (web; the mobile application opens the web view)
+**Epic:** E3 · **Priority:** C · **SP:** 8 · **Status:** ✅ (web; the Android application opens the web view)
 
 ## User Story
 
@@ -8,7 +8,7 @@
 
 ## Acceptance Criteria
 
-- The aircraft card offers a "3D view" button for live aircraft; it is not offered during a replay or when the 3D view is not set up.
+- The aircraft card offers a "3D view" button for live aircraft; it is not offered when the 3D view is not set up.
 - The 3D view shows the selected aircraft as a 3D model over photorealistic 3D terrain, buildings and imagery (Google Photorealistic 3D Tiles), at its position, altitude, heading and climb or descent angle.
 - The aircraft moves in real time and smoothly: every received position is added to its path, and the scene runs a few seconds behind the clock so the model moves between positions instead of jumping. The camera finds the aircraft as soon as its first position arrives.
 - The camera follows the aircraft from behind; the user can orbit and zoom with the mouse or a finger, and "Follow" brings the camera back behind it.
@@ -16,7 +16,7 @@
 - On a phone, the card offers a "Gyroscope" switch: while it is on, the camera turns around the aircraft as the phone is turned (pointing the phone north looks north) and looks up or down as it is tilted (the phone upright looks level). It is offered only on touch devices, never on a computer; where the browser asks for access to the motion sensors (iOS), the switch asks, and a refusal is shown on the card. "Follow" turns it off and returns the camera behind the aircraft.
 - The card over the view shows the callsign, altitude and ground speed, the route and the place below, or that the aircraft is not received at the moment; "Close 3D" returns to the map with the aircraft still selected. On phones the card spans the width, with its buttons under the text.
 - The aircraft details do not cover the scene when it opens. A tap on an aircraft in the scene, the followed one or any of the nearby traffic, opens its details over it (a bottom sheet on phones, a side card on wide screens); a tap near an aircraft also counts, as the models are small for a finger, and a tap on the empty scene closes them. From the details of another aircraft, "3D view" moves the view to it.
-- A web link with `?view3d=<ICAO address>` opens the 3D view of that aircraft directly; on Android and iOS the button opens that link in the browser.
+- A web link with `?view3d=<ICAO address>` opens the 3D view of that aircraft directly; on Android the button opens that link in the browser.
 - The source credits (Cesium, Google) stay visible, as their terms require.
 - If the 3D view cannot be loaded, a message says so and the map stays available.
 

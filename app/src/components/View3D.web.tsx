@@ -335,19 +335,23 @@ export default function View3D({ hex, aircraft, track, onClose, onPick, compact 
 		}
 	}, [aircraft, hex, selected, state]);
 
-	// the flown track, as a line in the air
+	// the flown track, as a thin dashed line in the air that ends at the aircraft: the stored track is
+	// only refreshed every few seconds, so its last point is joined to where the aircraft is drawn
 	useEffect(() => {
 		const v = viewer.current;
 		const C = window.Cesium;
 		if (state !== "ready" || !v || !C || track.length < 2) return;
+		const flown = track.map((p) => C.Cartesian3.fromDegrees(p.lon, p.lat, heightOf(p)));
 		const line = v.entities.add({
 			polyline: {
-				positions: track.map((p) => C.Cartesian3.fromDegrees(p.lon, p.lat, heightOf(p))),
-				width: 3,
-				material: new C.PolylineOutlineMaterialProperty({
-					color: C.Color.fromCssColorString(altitudeColor(selected?.altitude_ft ?? null, selected?.on_ground)).withAlpha(0.9),
-					outlineColor: C.Color.fromCssColorString("#1A232D").withAlpha(0.6),
-					outlineWidth: 1,
+				positions: new C.CallbackProperty((time: unknown) => {
+					const at = tracked.current.get(hex)?.entity.position?.getValue(time);
+					return at ? [...flown, at] : flown;
+				}, false),
+				width: 2,
+				material: new C.PolylineDashMaterialProperty({
+					color: C.Color.WHITE.withAlpha(0.7),
+					dashLength: 12,
 				}),
 			},
 		});

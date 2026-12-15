@@ -1,6 +1,6 @@
 # US23 — Aircraft from the adsb.fi network
 
-**Epic:** E2 · **Priority:** S · **SP:** 3 · **Status:** ✅ implemented in Sprint 1 (brought forward)
+**Epic:** E2 · **Priority:** S · **SP:** 3 · **Status:** ✅
 
 ## User Story
 
@@ -14,7 +14,7 @@
 - If the course receiver cannot be read, the map keeps showing the adsb.fi aircraft, and a line under the application bar states "Porto receiver unavailable. Showing the adsb.fi network only" in the warning colour. The app checks `GET /health` every 30 s and shows the notice when the last receiver read is older than 90 s. The receiver regains priority as soon as it answers again, with no action from the user.
 - Each live aircraft has a `source` (`receiver` or `adsb.fi`). On the map, receiver aircraft are filled icons and adsb.fi aircraft outlined icons, explained in the legend; the user can show all sources or only the receiver.
 - The aircraft panel states the source of the position, and parameters the receiver does not decode (GPS altitude, true and indicated airspeed, Mach, wind, temperature) appear in a separate block labelled with adsb.fi.
-- adsb.fi data is never stored: history, replay, statistics and coverage use only the course receiver, and the enrichment cache in the database only covers aircraft the receiver has seen.
+- adsb.fi data is never stored: history, statistics and coverage use only the course receiver, and the enrichment cache in the database only covers aircraft the receiver has seen.
 - adsb.fi is credited with a link on the map and in the panel, as required by its terms.
 
 ## Design Rationale

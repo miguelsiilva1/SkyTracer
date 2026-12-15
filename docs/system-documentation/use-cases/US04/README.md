@@ -1,6 +1,6 @@
 # US04 — View photo, registration, and model of the aircraft
 
-**Epic:** E1 · **Priority:** S · **SP:** 3 · **Status:** ✅ backend in Sprint 1, user interface brought forward to the end of Sprint 1
+**Epic:** E1 · **Priority:** S · **SP:** 3 · **Status:** ✅
 
 ## User Story
 
@@ -11,7 +11,7 @@
 - Registration, model, manufacturer, operator, and country come from adsbdb.
 - The photo comes from planespotters.net, with the photographer's name and link to the photo page (required by API terms).
 - When planespotters has no photo for the hex, the photo of the aircraft is searched, once per aircraft, by registration on planespotters.net and then taken from the photo linked by adsbdb (credited to airport-data.com). A photo found this way is stored as the aircraft's photo.
-- When no photo of the aircraft itself is known, the API returns a representative photo of its type in a separate field, `type_photo: { url, credit, link } | null`, taken from the Wikipedia article on the type (credited to Wikipedia, linking to the article). It is present in `GET /aircraft/live`, the WebSocket messages, `GET /aircraft/{hex}` (and its `live` object) and the aircraft of `GET /replay`, and is `null` whenever the aircraft has a photo of its own.
+- When no photo of the aircraft itself is known, the API returns a representative photo of its type in a separate field, `type_photo: { url, credit, link } | null`, taken from the Wikipedia article on the type (credited to Wikipedia, linking to the article). It is present in `GET /aircraft/live`, the WebSocket messages, and `GET /aircraft/{hex}` (and its `live` object), and is `null` whenever the aircraft has a photo of its own.
 - Aircraft seen only by the adsb.fi network are enriched as well (kept in memory only), those inside the map area of a connected client first, so that practically every aircraft on screen shows a photo.
 - `GET /aircraft/{hex}` returns these data and the live state (`live`, `null` if not currently seen); `404` if the hex is unknown.
 - The panel displays the photo at the top, with the photographer's name linking to the photo page, and the registration, model and operator under the callsign.

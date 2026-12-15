@@ -66,7 +66,7 @@ export function matches(f: Favourite, a: LiveAircraft): boolean {
 }
 
 /** `describe` gives the text of a browser notification, in the interface language. */
-export function useFavourites(aircraft: LiveAircraft[], enabled: boolean, describe: (alert: Alert) => string) {
+export function useFavourites(aircraft: LiveAircraft[], describe: (alert: Alert) => string) {
 	const [settings, setSettingsState] = useState<FavouriteSettings>(loadSettings);
 	const [alerts, setAlerts] = useState<Alert[]>([]);
 	const active = useRef(new Set<string>()); // favourites that already fired and are still received
@@ -116,7 +116,6 @@ export function useFavourites(aircraft: LiveAircraft[], enabled: boolean, descri
 	const watch = useMemo(() => settings.list.map((f) => f.id.toUpperCase()), [settings.list]);
 
 	useEffect(() => {
-		if (!enabled) return;
 		const received = new Set<string>();
 		const fired: Alert[] = [];
 		for (const { fav, aircraft: a } of entries) {
@@ -138,7 +137,7 @@ export function useFavourites(aircraft: LiveAircraft[], enabled: boolean, descri
 		if (settings.notify && Platform.OS === "web" && "Notification" in window && Notification.permission === "granted") {
 			for (const f of fired) new Notification(`SkyTracer: ${f.label}`, { body: describe(f), tag: f.hex });
 		}
-	}, [entries, settings.notify, enabled, describe]);
+	}, [entries, settings.notify, describe]);
 
 	const dismiss = useCallback((id: number) => setAlerts((list) => list.filter((a) => a.id !== id)), []);
 

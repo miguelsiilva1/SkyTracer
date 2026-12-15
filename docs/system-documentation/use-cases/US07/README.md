@@ -1,6 +1,6 @@
 # US07 — View aircraft detail panel
 
-**Epic:** E2 · **Priority:** M · **SP:** 3 · **Status:** ✅ backend in Sprint 1, app brought forward to the end of Sprint 1
+**Epic:** E2 · **Priority:** M · **SP:** 3 · **Status:** ✅
 
 ## User Story
 

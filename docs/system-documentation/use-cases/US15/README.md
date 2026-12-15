@@ -1,6 +1,6 @@
 # US15 — Daily statistics
 
-**Epic:** E3 · **Priority:** C · **SP:** 3 · **Status:** ✅ Sprint 2 (brought forward from Sprint 3)
+**Epic:** E3 · **Priority:** C · **SP:** 3 · **Status:** ✅
 
 ## User Story
 

@@ -33,7 +33,7 @@ H --> M : grid
 alt web
   M -> M : paintField(): colours interpolated in Web Mercator,\nimage source under the aircraft
   M -> M : WindParticles: particles moved by the\ninterpolated wind on a canvas source
-else Android / iOS
+else Android
   M -> M : wxFieldFeatures(), wxArrowFeatures():\ncoloured cells and wind arrows
 end
 M --> U : colour field, wind and colour scale

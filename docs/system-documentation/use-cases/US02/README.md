@@ -1,6 +1,6 @@
 # US02 — Store positions in PostgreSQL
 
-**Epic:** E1 · **Priority:** M · **SP:** 5 · **Status:** ✅ Sprint 1
+**Epic:** E1 · **Priority:** M · **SP:** 5 · **Status:** ✅
 
 ## User Story
 

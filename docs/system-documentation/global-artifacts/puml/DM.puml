@@ -117,7 +117,7 @@ package "Flight" {
   }
 }
 
-package "Planned (Sprints 3–4)" {
+package "User features" {
   class "Alert" as Alert <<Planned>> {
     type : emergency | aircraft | model | military
     enabled

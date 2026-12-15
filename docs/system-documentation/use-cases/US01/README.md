@@ -1,6 +1,6 @@
 # US01 — Read aircraft.json from dump1090
 
-**Epic:** E1 · **Priority:** M · **SP:** 3 · **Status:** ✅ Sprint 1
+**Epic:** E1 · **Priority:** M · **SP:** 3 · **Status:** ✅
 
 ## User Story
 

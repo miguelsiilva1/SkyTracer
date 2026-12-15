@@ -1,6 +1,6 @@
 # US19 — Save favourites
 
-**Epic:** E5 · **Priority:** C · **SP:** 2 · **Status:** ✅ delivered in Sprint 2 (brought forward from Sprint 4)
+**Epic:** E5 · **Priority:** C · **SP:** 2 · **Status:** ✅
 
 ## User Story
 
