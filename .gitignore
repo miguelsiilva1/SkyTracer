@@ -24,8 +24,9 @@ Thumbs.db
 # Notas pessoais de estudo (locais)
 ESTUDO.md
 
-# Relatório final (Typst, local até à entrega)
-report/
+# Relatório final (Typst, local); só o PDF compilado é publicado
+report/*
+!report/main.pdf
 
 # Local diagram generation helper
 docs/generate-svg.sh
