@@ -41,7 +41,7 @@ create table public.flight_route (
     fetched_at    timestamptz not null default now()
 );
 
--- Position history (tracks, replay and coverage map)
+-- Position history (tracks, statistics and coverage map)
 create table public.position (
     hex            text not null references public.aircraft (hex) on delete cascade,
     ts             timestamptz not null,
