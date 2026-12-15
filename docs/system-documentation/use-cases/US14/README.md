@@ -1,6 +1,6 @@
 # US14 — LPPR arrivals and departures
 
-**Epic:** E3 · **Priority:** C · **SP:** 5 · **Status:** ✅ Sprint 2 (brought forward from Sprint 3)
+**Epic:** E3 · **Priority:** C · **SP:** 5 · **Status:** ✅
 
 ## User Story
 

@@ -1,6 +1,6 @@
 # US06 — View aircraft on a real-time map
 
-**Epic:** E2 · **Priority:** M · **SP:** 5 · **Status:** ✅ backend (WebSocket) in Sprint 1, app brought forward to the end of Sprint 1
+**Epic:** E2 · **Priority:** M · **SP:** 5 · **Status:** ✅
 
 ## User Story
 

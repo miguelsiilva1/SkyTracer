@@ -20,7 +20,7 @@ rectangle "SkyTracer" {
     usecase "US20 Sign in" as UC20
     usecase "US21 Choose language" as UC21
     usecase "US19 Save favourites" as UC19
-    usecase "US18 Use on web, Android and iOS" as UC18
+    usecase "US18 Use on web and Android" as UC18
   }
   package "E4 — Coverage analysis" {
     usecase "US17 Coverage map" as UC17
@@ -30,7 +30,6 @@ rectangle "SkyTracer" {
     usecase "US15 Daily statistics" as UC15
     usecase "US14 LPPR arrivals and departures" as UC14
     usecase "US13 Configure alerts" as UC13
-    usecase "US12 Replay" as UC12
   }
   package "E2 — Map and visualisation" {
     usecase "US23 Aircraft from adsb.fi" as UC23
@@ -68,7 +67,6 @@ U --> UC16
 U --> UC15
 U --> UC14
 U --> UC13
-U --> UC12
 U --> UC11
 U --> UC24
 U --> UC10

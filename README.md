@@ -2,7 +2,7 @@
 
 Real-time air traffic visualisation system for the Porto region, developed for the Aeronautical Telecommunication Systems course (STAER) at ISEP / DEE.
 
-The system collects the Mode S / ADS-B messages decoded by the **dump1090** receiver provided by the course, persists them in a database and enriches them with information from free public sources (routes, photos, registrations and weather). Its goal is to offer, at no cost, features that are paid in commercial services such as FlightRadar24: history and replay, alerts, statistics and a receiver coverage map.
+The system collects the Mode S / ADS-B messages decoded by the **dump1090** receiver provided by the course, persists them in a database and enriches them with information from free public sources (routes, photos, registrations and weather). Its goal is to offer, at no cost, features that are paid in commercial services such as FlightRadar24: history, alerts, statistics and a receiver coverage map.
 
 **Web app:** https://miguelsiilva1.github.io/SkyTracer/ · **API:** https://skytracer.tail46dc6e.ts.net (for example [`/health`](https://skytracer.tail46dc6e.ts.net/health))
 
@@ -27,7 +27,7 @@ The system collects the Mode S / ADS-B messages decoded by the **dump1090** rece
  │  Node.js backend (Docker, home server)               │
  │  collection loop · live state (memory) · enrichment  │   REST + WebSocket   ┌──────────────────────────┐
  │  REST / WebSocket API, published by Tailscale Funnel │ ───────────────────▶ │ Expo app (React Native)  │
- └──────────────────────────┬───────────────────────────┘                      │ web · Android · iOS      │
+ └──────────────────────────┬───────────────────────────┘                      │ web · Android            │
                             │ batched writes / history reads                   └──────────────────────────┘
                             ▼
                  ┌──────────────────────┐
@@ -47,7 +47,7 @@ The backend first ran on Cloudflare Workers with a Durable Object. It moved to a
 |---|---|
 | `backend/` | TypeScript backend on Node.js: `dump1090` (parsing), `network` (adsb.fi), `collector` (live state and history buffer), `enrichment` (adsbdb, planespotters), `tracker` (loop and API), `server` (HTTP and WebSocket) and `main` (entry point); `Dockerfile` and `compose.yaml` for deployment; tests in `backend/test/` |
 | `supabase/` | Database migrations (tables, write functions and retention job) |
-| `app/` | Expo / React Native application (web, Android and iOS), with MapLibre maps |
+| `app/` | Expo / React Native application (web and Android), with MapLibre maps |
 | `docs/` | Backlog and system documentation (glossary, domain model, class diagram, use cases, SSD and SD) |
 | `.github/workflows/` | Continuous integration (type checking and tests) |
 
@@ -55,7 +55,7 @@ The backend first ran on Cloudflare Workers with a Durable Object. It moved to a
 
 | Source | Used for | Stored |
 |---|---|---|
-| Course receiver, `https://ads-b.jcboliveira.xyz/dump1090/data/aircraft.json` (dump1090-mutability) | Positions and flight data of every aircraft received in Porto | Yes: history, replay, statistics and coverage use **only** this source |
+| Course receiver, `https://ads-b.jcboliveira.xyz/dump1090/data/aircraft.json` (dump1090-mutability) | Positions and flight data of every aircraft received in Porto | Yes: history, statistics and coverage use **only** this source |
 | [adsb.fi](https://adsb.fi) open data API (community ADS-B network, four 250 NM areas covering the Iberian Peninsula) | Aircraft beyond the reach of the course receiver, and parameters the receiver does not decode (GPS altitude, true and indicated airspeed, Mach, wind, temperature) | No: shown live only |
 | [adsbdb](https://www.adsbdb.com) and [planespotters.net](https://www.planespotters.net) | Enrichment: registration, model, operator, route and photo | As a cache |
 | [aviationweather.gov](https://aviationweather.gov/data/api/) data API | METAR of the airports of the region and of the origin and destination of a flight (US11) | No: kept in memory |
@@ -81,7 +81,6 @@ The free ADS-B APIs tested (adsb.fi, OpenSky, adsb.lol, airplanes.live) reject r
 | `GET /aircraft/live?max_age_seconds=60` | Aircraft with a recent position, including enrichment (registration, model, photo) and route (origin and destination); each has a `source` and, when available, `extra` parameters from adsb.fi |
 | `GET /aircraft/{hex}` | Aircraft data and its current state (`live`, `null` if it is not currently being received) |
 | `GET /aircraft/{hex}/track?minutes=60` | Track: positions stored in the last *N* minutes (maximum 1440) |
-| `GET /replay?from=<ISO 8601>&minutes=10` | Replay window (US12): positions stored from `from` − 60 s to `from` + *N* minutes (maximum 15), with the identification of those aircraft and the routes of their callsigns |
 | `GET /weather` · `GET /weather?ids=LPPR,EGLL` | Latest decoded METAR of the airports of the region, or of 1 to 4 airports given by ICAO code (US11) |
 | `GET /weather/grid?bbox=west,south,east,north` | Current temperature, relative humidity, precipitation rate and wind on a regular grid over the area, with a spacing that suits its size (US24) |
 | `GET /coverage?band=0..4` | Receiver coverage: range and reduced sectors per bearing, and the grid cells heard, for all altitudes or one band (US17) |
@@ -141,7 +140,7 @@ docker compose up -d --build
 
 ## 8. Project management and documentation
 
-The project follows the Scrum methodology, with two-week sprints until the final delivery (first week of January 2027).
+The project was developed iteratively from a prioritised backlog until the final delivery (first week of January 2027).
 
-- [Product backlog and sprint plan](docs/backlog.md)
+- [Product backlog](docs/backlog.md)
 - [System documentation](docs/system-documentation/README.md): glossary, domain model, class diagram, use case diagram and, for each user story, acceptance criteria, SSD and SD.

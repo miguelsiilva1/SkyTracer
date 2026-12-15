@@ -1,6 +1,6 @@
 # US05 — Enrichment caching
 
-**Epic:** E1 · **Priority:** S · **SP:** 3 · **Status:** ✅ Sprint 1
+**Epic:** E1 · **Priority:** S · **SP:** 3 · **Status:** ✅
 
 ## User Story
 

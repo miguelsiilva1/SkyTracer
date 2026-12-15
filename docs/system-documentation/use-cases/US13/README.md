@@ -1,12 +1,12 @@
 # US13 — Configure alerts
 
-**Epic:** E3 · **Priority:** S · **SP:** 5 · **Status:** ✅ implemented in Sprint 1 (brought forward)
+**Epic:** E3 · **Priority:** S · **SP:** 5 · **Status:** ✅
 
 ## User Story
 
 > As a user, I want to enable/disable and configure alerts (emergency 7500/7600/7700, specific aircraft or model, military).
 
-The scope was revised in Sprint 2: alerts are now configured on favourites (US19), while emergency and military aircraft are covered by the quick filters (US08) and by map highlighting.
+The scope was revised during development: alerts are now configured on favourites (US19), while emergency and military aircraft are covered by the quick filters (US08) and by map highlighting.
 
 ## Acceptance Criteria
 
@@ -16,7 +16,7 @@ The scope was revised in Sprint 2: alerts are now configured on favourites (US19
 - Alerts cover the whole area of the adsb.fi network, not only the visible map: the server also sends the favourite aircraft and flights from anywhere.
 - Each alert shows the callsign, the time and the favourite that matched; choosing it centres the map on the aircraft and opens its panel; it can be dismissed. At most four are shown.
 - Optionally, alerts are also shown as browser notifications, after the browser grants permission; the switch is in the Favourites menu.
-- The bell state and the notification setting persist on the device. Alerts follow the live airspace only, not the replay (US12).
+- The bell state and the notification setting persist on the device.
 
 ## Preconditions
 

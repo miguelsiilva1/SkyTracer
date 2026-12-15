@@ -9,8 +9,8 @@
 ## Acceptance Criteria (proposed)
 
 - A user can sign up and sign in with email (magic link or password) and with a GitHub or Google account.
-- Favourites (US19), alert rules (US13) and preferences such as the map theme are stored per account and synchronised between web, Android and iOS.
-- Without an account the application keeps working as today: the map, panels, track and replay remain public, and preferences are kept on the device.
+- Favourites (US19), alert rules (US13) and preferences such as the map theme are stored per account and synchronised between the web and Android.
+- Without an account the application keeps working as today: the map, panels and track remain public, and preferences are kept on the device.
 - A user can sign out and delete the account and all its data.
 - Each user can only read and change their own data.
 

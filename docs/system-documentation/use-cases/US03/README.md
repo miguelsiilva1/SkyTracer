@@ -1,6 +1,6 @@
 # US03 — View airline and route of a flight
 
-**Epic:** E1 · **Priority:** M · **SP:** 5 · **Status:** ✅ backend in Sprint 1, user interface brought forward to the end of Sprint 1
+**Epic:** E1 · **Priority:** M · **SP:** 5 · **Status:** ✅
 
 ## User Story
 
