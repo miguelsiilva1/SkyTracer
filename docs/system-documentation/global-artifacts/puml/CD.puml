@@ -67,6 +67,80 @@ package "tracker" {
     - readNetwork(now : number) : void <<async>>
     - present(live : LiveAircraft, source, network?) : object
     - liveMessage(now : number) : string
+    - coverageCells(now : number) : CoverageCell[] <<async>>
+  }
+}
+
+package "airport" {
+  class AirportBoard {
+    - last : Map<string, BoardAircraft>
+    - events : Map<string, Event>
+    - started : boolean
+    --
+    + observe(live : BoardAircraft[], now : number) : void
+    + board(live : BoardAircraft[], now : number) : Board
+    - record(kind, aircraft : BoardAircraft, at : number) : void
+  }
+  class Board <<interface>> {
+    + airport : {icao, iata, name, lat, lon}
+    + arrivals : BoardRow[]
+    + departures : BoardRow[]
+  }
+}
+
+package "coverage" {
+  class CoverageCell <<interface>> {
+    + lat_idx, lon_idx, alt_band : number
+    + samples, rssi_samples : number
+    + rssi_sum : number
+  }
+  class Coverage <<interface>> {
+    + receiver : {lat, lon, estimated}
+    + band : number | null
+    + samples : number
+    + sectors : CoverageSector[]
+    + cells : CoverageArea[]
+    + max_range_km, median_range_km : number | null
+  }
+  class coverage <<module>> {
+    + RECEIVER_LOCATION, CELL_DEG = 0.05, SECTOR_DEG = 5
+    --
+    + analyseCoverage(rows : CoverageCell[], band : number | null) : Coverage
+    + distanceBearing(lat1, lon1, lat2, lon2) : {km, bearing}
+  }
+}
+
+package "trails" {
+  class Trails {
+    - trails : Map<string, Trail>
+    --
+    + record(s : AircraftState, now : number) : void
+    + prune(now : number) : void
+    + get(hex : string, since : number) : TrackPoint[]
+  }
+}
+
+package "weather" {
+  class Metar <<interface>> {
+    + station : string
+    + observed, raw : string
+    + wind_dir_deg, wind_speed_kt, wind_gust_kt : number | null
+    + visibility_km : number | null
+    + clouds : Cloud[]
+    + temp_c, dewpoint_c, qnh_hpa : number | null
+    + category : string | null
+  }
+  class MetarCache {
+    - entries : Map<string, {at, metar}>
+    --
+    + missing(ids : string[], now : number) : string[]
+    + put(ids : string[], metars : Metar[], now : number) : void
+    + get(ids : string[]) : Metar[]
+  }
+  class weather <<module>> {
+    + METAR_STATIONS
+    --
+    + parseMetars(payload : unknown) : Metar[]
   }
 }
 
@@ -203,6 +277,16 @@ package "enrichment" {
   class planespotters <<module>> {
     + parsePhoto(payload : unknown) : Photo | null
   }
+  class TypePhoto <<interface>> {
+    + url : string
+    + credit : string
+    + link : string
+  }
+  class wikipedia <<module>> {
+    + typeRequest(base, icaoType, name) : {url, search} | null
+    + parseSummary(payload : unknown) : TypePhoto | null
+    + parseSearch(payload : unknown, name) : TypePhoto | null
+  }
   class Enricher {
     + aircraft : Map<string, AircraftEnrichment>
     + routes : Map<string, RouteEnrichment | null>
@@ -214,6 +298,7 @@ package "enrichment" {
     - settle(key, results : Fetched[]) : EnrichStatus | null
     - enrichAircraft(hex : string, now : number) : void <<async>>
     - enrichRoute(callsign : string, now : number) : void <<async>>
+    + typePhoto(icaoType : string | null) : TypePhoto | null
   }
 }
 
@@ -273,6 +358,16 @@ Tracker "1" *-- "1" Collector
 Tracker "1" *-- "1" Enricher
 Tracker "1" *-- "1" Supabase
 Tracker "1" *-- "1" WeatherGrid : weather layer (US24)
+Tracker "1" *-- "1" AirportBoard : airport board (US14)
+Tracker "1" *-- "1" Trails : network trails (US10)
+Tracker "1" *-- "1" MetarCache : METAR (US11)
+Tracker ..> weather : parseMetars
+Tracker ..> coverage : analyseCoverage (US17)
+AirportBoard ..> Board : creates
+coverage ..> Coverage : creates
+coverage ..> CoverageCell : reads
+weather ..> Metar : creates
+MetarCache o-- "*" Metar
 Tracker ..> weatherGrid : parseBBox
 WeatherGrid ..> weatherGrid : stepFor, tilesFor, parseOpenMeteo
 WeatherGrid ..> WeatherGridData : creates
@@ -291,10 +386,12 @@ Collector ..> Snapshot : ingests
 Collector "1" *-- "*" LiveAircraft : live
 Collector ..> Batch : creates
 
-Enricher "1" o-- "2" ApiGate : adsbdb / planespotters
+Enricher "1" o-- "3" ApiGate : adsbdb / planespotters / wikipedia
 Enricher ..> Supabase : cache and saves
 Enricher ..> adsbdb : uses
 Enricher ..> planespotters : uses
+Enricher ..> wikipedia : uses
+wikipedia ..> TypePhoto : creates
 ApiGate ..> Fetched : returns
 adsbdb ..> AircraftInfo : creates
 adsbdb ..> RouteInfo : creates
