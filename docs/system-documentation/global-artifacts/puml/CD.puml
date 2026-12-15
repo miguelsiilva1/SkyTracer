@@ -3,6 +3,7 @@ skinparam classAttributeIconSize 0
 skinparam shadowing false
 skinparam packageStyle rectangle
 hide empty members
+left to right direction
 
 title SkyTracer — Class Diagram (backend: Node.js)
 
